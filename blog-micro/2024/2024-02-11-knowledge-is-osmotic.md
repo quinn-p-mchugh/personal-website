@@ -1,6 +1,5 @@
 ---
 title: "Knowledge is Osmotic"
-#slug:
 #description:
 #keywords: []
 tags: []
