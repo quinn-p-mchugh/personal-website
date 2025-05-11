@@ -1,5 +1,4 @@
 ---
-slug: productivity-resources
 title: Productivity resources that have helped me
 authors: qmchugh
 draft: true
