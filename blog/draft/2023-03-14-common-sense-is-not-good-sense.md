@@ -3,7 +3,6 @@ title: Common Sense is not Good Sense
 #description: 
 authors: qmchugh
 #image: 
-#slug: 
 tags: []
 #keywords: []
 hide_table_of_contents: false
