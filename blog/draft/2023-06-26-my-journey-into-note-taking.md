@@ -1,6 +1,5 @@
 ---
 title: "My journey into note-taking"
-#slug: 
 #description: 
 #keywords: []
 tags: []
