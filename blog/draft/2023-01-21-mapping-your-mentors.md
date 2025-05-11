@@ -3,7 +3,6 @@ title: On Mentorship & Role Models
 #description: 
 authors: qmchugh
 #image: 
-#slug: 
 tags: []
 #keywords: []
 hide_table_of_contents: false
