@@ -1,5 +1,4 @@
 ---
-slug: music-taste-analysis
 title: Music Taste Analysis
 authors: qmchugh
 draft: true
