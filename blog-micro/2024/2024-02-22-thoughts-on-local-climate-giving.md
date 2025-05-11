@@ -1,6 +1,5 @@
 ---
 title: "Thoughts on local climate giving"
-#slug:
 #description:
 #keywords: []
 tags: []
