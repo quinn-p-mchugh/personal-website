@@ -1,6 +1,5 @@
 ---
 title: ""
-#slug:
 #description:
 #keywords: []
 tags: ["Icebreakers", "Facilitation", "Play", "Meetings"]
