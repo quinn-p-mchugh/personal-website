@@ -1,6 +1,5 @@
 ---
 title: ""
-#slug:
 #description:
 #keywords: []
 tags: ["Cooking", "Recipes", "Local-First", "Plain Text"]
