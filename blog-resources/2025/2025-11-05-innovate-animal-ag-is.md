@@ -1,6 +1,5 @@
 ---
 title: ""
-#slug:
 #description:
 #keywords: []
 tags: ["Animal Welfare", "Animal Agriculture"]
