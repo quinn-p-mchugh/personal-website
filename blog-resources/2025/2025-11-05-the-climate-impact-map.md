@@ -1,6 +1,5 @@
 ---
 title: ""
-#slug:
 #description:
 #keywords: []
 tags: ["Climate", "Climate Change", "Climate Resiliency", "Climate Impacts"]
