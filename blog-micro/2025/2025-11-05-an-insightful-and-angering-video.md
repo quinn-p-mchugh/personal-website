@@ -1,6 +1,5 @@
 ---
 title: ""
-#slug:
 #description:
 #keywords: []
 tags: ["Worker Exploitation", "Agriculture", "US Agriculture", "Immigrant Rights", "Farm Workers", "Labor Justice", "Fair Labor", "Human Rights", "Labor Equity"]
