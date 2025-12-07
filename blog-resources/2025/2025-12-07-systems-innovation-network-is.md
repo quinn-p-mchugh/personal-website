@@ -1,6 +1,5 @@
 ---
 title: ""
-#slug:
 #description:
 #keywords: []
 tags: ["Systems", "Systems Thinking", "Systems Change", "Complex Systems"]
