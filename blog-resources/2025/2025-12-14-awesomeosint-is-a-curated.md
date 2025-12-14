@@ -1,6 +1,5 @@
 ---
 title: ""
-#slug:
 #description:
 #keywords: []
 tags: ["OSINT", "Open Source Intelligence", "People Search", "Activism"]
