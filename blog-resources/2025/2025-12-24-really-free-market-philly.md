@@ -1,6 +1,5 @@
 ---
 title: ""
-#slug:
 #description:
 #keywords: []
 tags: ["Gift Economy", "Mutual Aid", "Philadelphia"]
