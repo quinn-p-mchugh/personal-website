@@ -1,6 +1,5 @@
 ---
 title: ""
-#slug:
 #description:
 #keywords: []
 tags: ["Travel", "Home Exchange", "House Exchange", "Home Swapping", "House Swapping", "House Sitting", "Home Sitting", "Remote Work", "Budget Travel", "Cheap Travel"]
