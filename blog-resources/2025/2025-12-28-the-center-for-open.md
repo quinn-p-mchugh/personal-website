@@ -1,6 +1,5 @@
 ---
 title: ""
-#slug:
 #description:
 #keywords: []
 tags: ["Open Science", "Meta Science", "Research Transparency", "Science"]
