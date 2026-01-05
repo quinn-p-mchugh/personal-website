@@ -1,6 +1,5 @@
 ---
 title: ""
-#slug:
 #description:
 #keywords: []
 tags: ["Storytelling", "Communication Strategy", "Narrative Shaping", "Social Change", "Activism", "Advocacy"]
