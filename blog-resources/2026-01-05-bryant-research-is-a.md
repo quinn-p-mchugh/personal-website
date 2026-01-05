@@ -1,6 +1,5 @@
 ---
 title: ""
-#slug:
 #description:
 #keywords: []
 tags: ["Food Systems", "Food Systems Change", "Alt Protein", "Alternative Protein", "Meat Reduction", "Research"]
