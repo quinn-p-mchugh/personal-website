@@ -1,6 +1,5 @@
 ---
 title: ""
-#slug:
 #description:
 #keywords: []
 tags: ["Online Spaces", "Prosocial Design", "UX Design", "Social Media", "Online Communities"]
