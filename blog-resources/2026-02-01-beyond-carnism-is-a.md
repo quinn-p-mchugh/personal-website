@@ -1,6 +1,5 @@
 ---
 title: ""
-#slug:
 #description:
 #keywords: []
 tags: ["Carnism", "Animal Advocacy", "Animal Exploitation", "Speciesism"]
