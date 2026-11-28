@@ -98,6 +98,13 @@
   min-height: 24px;
 }
 
+/* Docusaurus makes the row of icons exactly 16px tall and hides what
+   overflows, which cut off the 24px tap targets above; let it fit them. */
+[class*="authorSocials"] {
+  height: auto;
+  min-height: 24px;
+}
+
 /* Underline links in page and post text, so they don't rely on color alone
    to stand out from the words around them (WCAG 1.4.1). */
 /* (Not the link cards on overview pages, which are boxes, not text.) */

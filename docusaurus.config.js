@@ -25,6 +25,8 @@ import tailwindPlugin from "./plugins/tailwind.config.cjs";
 //import rehypeRetext from 'rehype-retext';
 
 const { themes } = require("prism-react-renderer");
+// Labels for posts without a title (sidebar, browser tab, feeds).
+const untitledPosts = require("./src/utils/untitledPosts");
 const lightCodeTheme = themes.github;
 const darkCodeTheme = themes.dracula;
 
@@ -130,6 +132,10 @@ const contentConfig = {
     copyright: `Copyright © 2017-${new Date().getFullYear()} Quinn McHugh`,
     authorsMapPath: "../content-authors.yml",
     onUntruncatedBlogPosts: 'warn',
+    // How many of the first words an untitled post's label shows, like
+    // "Nov 13, 2026: Building a data biography…" (sidebar, browser tab,
+    // feeds). Leave it out for 4. See src/utils/untitledPosts.js.
+    untitledLabelWords: 4,
     // Each blog's description shows under its title at the top of its first
     // page (src/theme/BlogPostItems) and in search results and link previews.
     // Keep it to a couple of sentences.
@@ -278,12 +284,14 @@ const config = {
         showLastUpdateTime: true,
         onInlineTags: contentConfig.onInlineTags,
         onUntruncatedBlogPosts: contentConfig.blogConfig.onUntruncatedBlogPosts,
+        processBlogPosts: untitledPosts.labelUntitledPosts({ words: contentConfig.blogConfig.untitledLabelWords }),
         feedOptions: {
           title: contentConfig.blogConfig.ideasBlog.title,
           description: contentConfig.blogConfig.ideasBlog.description,
           type: contentConfig.blogConfig.feedType,
           copyright: contentConfig.blogConfig.copyright,
           limit: contentConfig.blogConfig.feedLimit,
+          createFeedItems: untitledPosts.createFeedItems,
           xslt: true,
         },
         remarkPlugins: plugins.remarkPlugins,
@@ -318,12 +326,14 @@ const config = {
         showLastUpdateTime: true,
         onInlineTags: contentConfig.onInlineTags,
         onUntruncatedBlogPosts: contentConfig.blogConfig.onUntruncatedBlogPosts,
+        processBlogPosts: untitledPosts.labelUntitledPosts({ words: contentConfig.blogConfig.untitledLabelWords }),
         feedOptions: {
           title: contentConfig.blogConfig.microBlog.title,
           description: contentConfig.blogConfig.microBlog.description,
           type: contentConfig.blogConfig.feedType,
           copyright: contentConfig.blogConfig.copyright,
           limit: contentConfig.blogConfig.feedLimit,
+          createFeedItems: untitledPosts.createFeedItems,
           xslt: true,
         },
         remarkPlugins: plugins.remarkPlugins,
@@ -358,12 +368,14 @@ const config = {
         showLastUpdateTime: true,
         onInlineTags: contentConfig.onInlineTags,
         onUntruncatedBlogPosts: contentConfig.blogConfig.onUntruncatedBlogPosts,
+        processBlogPosts: untitledPosts.labelUntitledPosts({ words: contentConfig.blogConfig.untitledLabelWords }),
         feedOptions: {
           title: contentConfig.blogConfig.resourcesBlog.title,
           description: contentConfig.blogConfig.resourcesBlog.description,
           type: contentConfig.blogConfig.feedType,
           copyright: contentConfig.blogConfig.copyright,
           limit: contentConfig.blogConfig.feedLimit,
+          createFeedItems: untitledPosts.createFeedItems,
           xslt: true,
         },
         remarkPlugins: plugins.remarkPlugins,
@@ -398,12 +410,14 @@ const config = {
         showLastUpdateTime: true,
         onInlineTags: contentConfig.onInlineTags,
         onUntruncatedBlogPosts: contentConfig.blogConfig.onUntruncatedBlogPosts,
+        processBlogPosts: untitledPosts.labelUntitledPosts({ words: contentConfig.blogConfig.untitledLabelWords }),
         feedOptions: {
           title: contentConfig.blogConfig.highlightsBlog.title,
           description: contentConfig.blogConfig.highlightsBlog.description,
           type: contentConfig.blogConfig.feedType,
           copyright: contentConfig.blogConfig.copyright,
           limit: contentConfig.blogConfig.feedLimit,
+          createFeedItems: untitledPosts.createFeedItems,
           xslt: true,
         },
         remarkPlugins: plugins.remarkPlugins,
@@ -443,12 +457,14 @@ const config = {
           showLastUpdateTime: true,
           onInlineTags: contentConfig.onInlineTags,
           onUntruncatedBlogPosts: contentConfig.blogConfig.onUntruncatedBlogPosts,
+          processBlogPosts: untitledPosts.labelUntitledPosts({ words: contentConfig.blogConfig.untitledLabelWords }),
           feedOptions: {
             title: contentConfig.blogConfig.blog.title,
             description: contentConfig.blogConfig.blog.description,
             type: contentConfig.blogConfig.feedType,
             copyright: contentConfig.blogConfig.copyright,
             limit: contentConfig.blogConfig.feedLimit,
+            createFeedItems: untitledPosts.createFeedItems,
             xslt: true,
           },
           remarkPlugins: plugins.remarkPlugins,
