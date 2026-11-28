@@ -29,9 +29,14 @@ test("labels are the date and first words, or only the date", () => {
   assert.equal(u.untitledLabel("2026-11-13T10:00:00Z", undefined, 4), "Nov 13, 2026");
 });
 
-test("the word count setting must be a whole number of 1 or more", () => {
-  for (const bad of [0, -1, 2.5, "4", undefined, null]) assert.throws(() => u.labelUntitledPosts({ words: bad }), /untitledLabelWords/);
+test("the word count setting is 4 when not set, else a whole number of 1 or more", async () => {
+  for (const bad of [0, -1, 2.5, "4"]) assert.throws(() => u.labelUntitledPosts({ words: bad }), /untitledLabelWords/);
   assert.equal(u.checkedWordCount(1), 1);
+  assert.equal(u.checkedWordCount(undefined), 4);
+  assert.equal(u.checkedWordCount(null), 4);
+  const posts = [post({ description: "One two three four five" })];
+  await u.labelUntitledPosts()({ blogPosts: posts });
+  assert.equal(posts[0].metadata.frontMatter.sidebar_label, "Nov 01, 2026: One two three four…");
 });
 
 test("only untitled posts get labels, and a post's own labels are kept", async () => {

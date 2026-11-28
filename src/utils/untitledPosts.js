@@ -17,6 +17,9 @@
  * The list pages and post pages are handled by src/theme/BlogPostItem/Header.
  */
 
+/** How many words a label shows when untitledLabelWords isn't set. */
+const DEFAULT_LABEL_WORDS = 4;
+
 /** Quote marks and spaces a post's text may start or end with. */
 const EDGE_QUOTES = /^["'“”‘’\s]+|["'“”‘’\s]+$/g;
 
@@ -74,15 +77,17 @@ function untitledLabel(date, description, words) {
  * Checks the untitledLabelWords setting.
  *
  * Args:
- *     words: The setting's value.
+ *     words: The setting's value, or undefined when it isn't set.
  *
  * Returns:
- *     The value, when it is a whole number of 1 or more.
+ *     The value, or DEFAULT_LABEL_WORDS (4) when it isn't set.
  *
  * Raises:
- *     Error: For anything else, naming the setting.
+ *     Error: For a value that isn't a whole number of 1 or more, naming
+ *         the setting.
  */
 function checkedWordCount(words) {
+  if (words === undefined || words === null) return DEFAULT_LABEL_WORDS;
   if (Number.isInteger(words) && words >= 1) return words;
   throw new Error(`untitledLabelWords in docusaurus.config.js must be a whole number of 1 or more, not ${JSON.stringify(words)}.`);
 }
@@ -107,21 +112,22 @@ function isUntitled(metadata) {
  *
  * Args:
  *     options: { words }: how many of the post's first words the label
- *         shows (untitledLabelWords in docusaurus.config.js).
+ *         shows (untitledLabelWords in docusaurus.config.js; 4 when not
+ *         set). Optional.
  *
  * Returns:
  *     The function, which takes { blogPosts } from Docusaurus and returns
  *     a promise of the posts (changed in place).
  *
  * Raises:
- *     Error: If words isn't a whole number of 1 or more.
+ *     Error: If words is set but isn't a whole number of 1 or more.
  */
-function labelUntitledPosts({ words }) {
-  checkedWordCount(words);
+function labelUntitledPosts({ words } = {}) {
+  const count = checkedWordCount(words);
   return async ({ blogPosts }) => {
     for (const { metadata } of blogPosts) {
       if (!isUntitled(metadata)) continue;
-      const label = untitledLabel(metadata.date, metadata.description, words);
+      const label = untitledLabel(metadata.date, metadata.description, count);
       metadata.frontMatter.sidebar_label ??= label;
       metadata.frontMatter.title_meta ??= label;
     }
@@ -185,4 +191,4 @@ async function createFeedItems(options) {
   return items;
 }
 
-module.exports = { checkedWordCount, createFeedItems, excerpt, isUntitled, labelOf, labelUntitledPosts, linkPath, shortDate, untitledLabel };
+module.exports = { DEFAULT_LABEL_WORDS, checkedWordCount, createFeedItems, excerpt, isUntitled, labelOf, labelUntitledPosts, linkPath, shortDate, untitledLabel };

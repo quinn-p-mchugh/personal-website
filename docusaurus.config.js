@@ -134,7 +134,7 @@ const contentConfig = {
     onUntruncatedBlogPosts: 'warn',
     // How many of the first words an untitled post's label shows, like
     // "Nov 13, 2026: Building a data biography…" (sidebar, browser tab,
-    // feeds). See src/utils/untitledPosts.js.
+    // feeds). Leave it out for 4. See src/utils/untitledPosts.js.
     untitledLabelWords: 4,
     // Each blog's description shows under its title at the top of its first
     // page (src/theme/BlogPostItems) and in search results and link previews.
