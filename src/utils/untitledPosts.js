@@ -17,9 +17,6 @@
  * The list pages and post pages are handled by src/theme/BlogPostItem/Header.
  */
 
-/** Longest excerpt, in characters, before it is cut at a word. */
-const EXCERPT_LENGTH = 40;
-
 /** Quote marks and spaces a post's text may start or end with. */
 const EDGE_QUOTES = /^["'“”‘’\s]+|["'“”‘’\s]+$/g;
 
@@ -37,59 +34,23 @@ function shortDate(date) {
   return new Intl.DateTimeFormat("en-US", { month: "short", day: "2-digit", year: "numeric", timeZone: "UTC" }).format(new Date(date));
 }
 
-/** Shortest first clause, in characters, worth ending the excerpt at. */
-const SHORTEST_CLAUSE = 20;
-
-/** Small words that read badly at the end of an excerpt ("...a…"). */
-const TRAILING_SMALL_WORDS = /(?:\s+(?:a|an|and|as|at|by|for|from|in|into|is|of|on|or|the|to|with))+$/i;
-
 /**
- * Cuts text at the last whole word that fits in EXCERPT_LENGTH.
- *
- * Args:
- *     text: Text longer than EXCERPT_LENGTH.
- *
- * Returns:
- *     The start of the text, ending at a word.
- */
-function cutAtWord(text) {
-  const cut = text.slice(0, EXCERPT_LENGTH + 1);
-  return cut.includes(" ") ? cut.slice(0, cut.lastIndexOf(" ")) : cut.slice(0, EXCERPT_LENGTH);
-}
-
-/**
- * Ends a cut at its first clause (before a comma, colon, dash and so on)
- * when that clause is long enough to make sense alone.
- *
- * Args:
- *     cut: The start of the text, from cutAtWord.
- *
- * Returns:
- *     The first clause, or the cut unchanged.
- */
-function firstClause(cut) {
-  const match = /[,;:.!?]\s|\s[—–-]\s/.exec(cut);
-  return match && match.index >= SHORTEST_CLAUSE ? cut.slice(0, match.index) : cut;
-}
-
-/**
- * Shortens text to about EXCERPT_LENGTH characters, at a word.
+ * Takes the first words of a text.
  *
  * Args:
  *     text: Any text.
+ *     words: How many words to keep.
  *
  * Returns:
- *     The text without surrounding quote marks or a trailing comma or
- *     colon. When it was longer than
- *     EXCERPT_LENGTH, it is cut at its first clause or last whole word,
- *     without trailing small words or punctuation, and ends with "…".
+ *     The first words, without surrounding quote marks, ending with "…"
+ *     (after any trailing comma or colon is dropped) when the text has
+ *     more.
  */
-function excerpt(text) {
-  const clean = text.replace(/\s+/g, " ").replace(EDGE_QUOTES, "");
-  // A colon or comma at the end (like "Three subreddits:") leads nowhere.
-  if (clean.length <= EXCERPT_LENGTH) return clean.replace(/\s*[,;:—–-]+$/, "");
-  const short = firstClause(cutAtWord(clean)).replace(/[\s,.;:!?—–-]+$/, "").replace(TRAILING_SMALL_WORDS, "");
-  return `${short}…`;
+function excerpt(text, words) {
+  const all = text.replace(EDGE_QUOTES, "").split(/\s+/).filter(Boolean);
+  const kept = all.slice(0, words).join(" ");
+  // "data biography,…" reads badly; drop the comma or colon before "…".
+  return all.length > words ? `${kept.replace(/[,;:—–-]+$/, "")}…` : kept;
 }
 
 /**
@@ -99,14 +60,15 @@ function excerpt(text) {
  *     date: The post's date.
  *     description: The post's description; Docusaurus uses the start of
  *         the post when the front matter has none.
+ *     words: How many of its words to show.
  *
  * Returns:
  *     "Nov 13, 2026: Building a data biography…", or only the date when
  *     there is no description.
  */
-function untitledLabel(date, description) {
-  const words = excerpt(description || "");
-  return words ? `${shortDate(date)}: ${words}` : shortDate(date);
+function untitledLabel(date, description, words) {
+  const start = excerpt(description || "", words);
+  return start ? `${shortDate(date)}: ${start}` : shortDate(date);
 }
 
 /**
@@ -123,23 +85,28 @@ function isUntitled(metadata) {
 }
 
 /**
- * Gives each untitled post a sidebar label and a browser tab title.
- * Labels set in a post's own front matter are kept.
+ * Makes the processBlogPosts function that gives each untitled post a
+ * sidebar label and a browser tab title. Labels set in a post's own front
+ * matter are kept.
  *
  * Args:
- *     options: { blogPosts } from Docusaurus.
+ *     options: { words }: how many of the post's first words the label
+ *         shows (untitledLabelWords in docusaurus.config.js).
  *
  * Returns:
- *     A promise of the posts (changed in place).
+ *     The function, which takes { blogPosts } from Docusaurus and returns
+ *     a promise of the posts (changed in place).
  */
-async function labelUntitledPosts({ blogPosts }) {
-  for (const { metadata } of blogPosts) {
-    if (!isUntitled(metadata)) continue;
-    const label = untitledLabel(metadata.date, metadata.description);
-    metadata.frontMatter.sidebar_label ??= label;
-    metadata.frontMatter.title_meta ??= label;
-  }
-  return blogPosts;
+function labelUntitledPosts({ words }) {
+  return async ({ blogPosts }) => {
+    for (const { metadata } of blogPosts) {
+      if (!isUntitled(metadata)) continue;
+      const label = untitledLabel(metadata.date, metadata.description, words);
+      metadata.frontMatter.sidebar_label ??= label;
+      metadata.frontMatter.title_meta ??= label;
+    }
+    return blogPosts;
+  };
 }
 
 /**
