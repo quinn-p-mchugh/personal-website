@@ -1,0 +1,136 @@
+/* The subscribe page (src/pages/subscribe.js): one card per blog. */
+
+/* A comfortable reading width for the intro and cards. */
+.subscribe-page {
+  max-width: 48rem;
+}
+
+/* Underline the link in the intro, so it stands out from the text by more
+   than colour (WCAG 1.4.1). */
+.subscribe-intro a {
+  text-decoration: underline;
+}
+
+.subscribe-intro {
+  margin-bottom: 2rem;
+}
+
+.subscribe-card {
+  margin-bottom: 1.25rem;
+  padding: 1.25rem 1.5rem;
+  border: 1px solid var(--ifm-color-emphasis-300);
+  border-radius: 12px;
+  background-color: var(--ifm-background-surface-color);
+  /* Keeps the card clear of the sticky navbar when a link jumps to it. */
+  scroll-margin-top: calc(var(--ifm-navbar-height) + 1.5rem);
+}
+
+/* The blog whose "Subscribe (RSS)" link led here (/subscribe#ideas). */
+.subscribe-card:target {
+  border-color: var(--ifm-color-primary);
+  box-shadow: 0 0 0 2px var(--ifm-color-primary);
+}
+
+.subscribe-card__name {
+  margin-bottom: 0.25rem;
+}
+
+.subscribe-card__name a {
+  color: inherit;
+}
+
+.subscribe-card__description {
+  margin-bottom: 1rem;
+  color: var(--ifm-color-emphasis-700);
+}
+
+.subscribe-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+/* Buttons at least 44px tall, the size Material Design suggests for mouse
+   targets (48dp for touch) and well over WCAG 2.2's 24px minimum.
+   https://m3.material.io/foundations/designing/structure
+   https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html */
+.subscribe-card__actions .button,
+.subscribe-card__copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+}
+
+/* On phones the buttons fill the width, one per row, 48px tall. */
+@media (max-width: 576px) {
+  .subscribe-card__actions .button,
+  .subscribe-card__copy {
+    flex: 1 1 100%;
+    min-height: 48px;
+  }
+}
+
+/* Filled and hovered buttons: the theme colour with text that contrasts
+   with it, white in light mode and near-black in dark mode, where the theme
+   colour is a light green (both over 5:1, WCAG 1.4.3). Set here because the
+   site's link colours would otherwise mix in. */
+.subscribe-card {
+  --subscribe-on-primary: #fff;
+}
+
+[data-theme="dark"] .subscribe-card {
+  --subscribe-on-primary: #1b1b1d;
+}
+
+.subscribe-card__actions .button--primary:not(.button--outline) {
+  background-color: var(--ifm-color-primary);
+  border-color: var(--ifm-color-primary);
+  color: var(--subscribe-on-primary);
+}
+
+.subscribe-card__actions .button:hover,
+.subscribe-card__actions .button:active {
+  background-color: var(--ifm-color-primary-darker);
+  border-color: var(--ifm-color-primary-darker);
+  color: var(--subscribe-on-primary);
+}
+
+/* Copy is the fallback, so it looks like a link, not a button. */
+.subscribe-card__copy {
+  padding: 0 0.5rem;
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: var(--ifm-color-primary-darkest);
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.subscribe-card__copy:hover {
+  text-decoration-thickness: 2px;
+}
+
+[data-theme="dark"] .subscribe-card__copy,
+[data-theme="dark"] .subscribe-card__copy:hover {
+  color: var(--ifm-color-primary-lightest);
+}
+
+/* The address itself, small and selectable, wrapping anywhere so it never
+   runs off a phone screen. */
+.subscribe-card__address {
+  margin: 0.75rem 0 0;
+  font-size: 0.875rem;
+  color: var(--ifm-color-emphasis-700);
+}
+
+.subscribe-card__address code {
+  display: block;
+  margin-top: 0.25rem;
+  padding: 0.25rem 0.5rem;
+  overflow-wrap: anywhere;
+  user-select: all;
+}

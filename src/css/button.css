@@ -1,5 +1,25 @@
-/* .rss-button: a link styled like these buttons (see RSSButton.js). */
-button,
+/* Every <button> on the site uses the page's font (Poppins), like its links
+   and text. That's all this file sets for buttons in general: Docusaurus,
+   the search box and the subscribe page style their own buttons. */
+button {
+  font-family: inherit;
+}
+
+/* Keyboard focus on any button: a solid ring that stays visible (WCAG
+   2.4.7). Mouse clicks don't show it. */
+button:focus:not(:focus-visible) {
+  outline: none;
+}
+
+button:focus-visible,
+.rss-button:focus-visible {
+  outline: 2px solid var(--ifm-color-primary-darkest);
+  outline-offset: 2px;
+}
+
+/* .rss-button: the green "Subscribe (RSS)" link (see RSSButton.js). Only
+   elements with this class get the green look, so it never leaks into other
+   buttons. */
 .rss-button {
   appearance: none;
   /* #1a7f37 keeps white text at 5:1 contrast (WCAG AA); #2ea44f was 3.2:1. */
@@ -11,8 +31,7 @@ button,
   color: #fff;
   cursor: pointer;
   display: inline-block;
-  font-family: -apple-system, system-ui, "Segoe UI", Helvetica, Arial,
-    sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+  font-family: inherit;
   font-size: 14px;
   font-weight: 600;
   line-height: 20px;
@@ -27,33 +46,45 @@ button,
   white-space: nowrap;
 }
 
-button:focus:not(:focus-visible):not(.focus-visible) {
-  box-shadow: none;
-  outline: none;
-}
-
-button:hover,
 .rss-button:hover {
   background-color: #156a2e;
   color: #fff;
   text-decoration: none;
 }
 
-/* Keyboard focus: a solid ring that stays visible (WCAG 2.4.7). Mouse clicks
-   don't show it, thanks to the :not(:focus-visible) rule above. */
-button:focus-visible {
-  outline: 2px solid var(--ifm-color-primary-darkest);
-  outline-offset: 2px;
-}
-
-button:disabled {
-  background-color: #94d3a2;
-  border-color: rgba(27, 31, 35, 0.1);
-  color: rgba(255, 255, 255, 0.8);
-  cursor: default;
-}
-
-button:active {
+.rss-button:active {
   background-color: #11592a;
   box-shadow: rgba(20, 70, 32, 0.2) 0 1px 0 inset;
+  color: #fff;
+}
+
+/* A blog's title with its RSS link beside it (BlogPostItems/index.js). The
+   link wraps under the title on narrow screens. align-items keeps the link
+   its own height instead of stretching to the title's. */
+.blog-intro__title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: var(--ifm-heading-margin-bottom);
+}
+
+.blog-intro__title-row h1 {
+  margin-bottom: 0;
+}
+
+/* The sidebar shows the RSS link from 997px up (Docusaurus's desktop
+   breakpoint), so the copy by the title is for phones only. */
+@media (min-width: 997px) {
+  .blog-intro__rss {
+    display: none;
+  }
+}
+
+/* The feed icon inside the RSS link (RSSButton.js). */
+.rss-button__icon {
+  display: inline-block;
+  margin-right: 0.4rem;
+  vertical-align: -3px;
 }
