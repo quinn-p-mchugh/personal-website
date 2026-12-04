@@ -84,6 +84,12 @@
   --subscribe-on-primary: #1b1b1d;
 }
 
+/* <button>s get a system font from button.css; use the page's font so Share
+   and Copy match the reader links. */
+.subscribe-card__actions button {
+  font-family: inherit;
+}
+
 .subscribe-card__actions .button--primary:not(.button--outline) {
   background-color: var(--ifm-color-primary);
   border-color: var(--ifm-color-primary);
@@ -106,8 +112,8 @@
   background: none;
   color: var(--ifm-color-primary-darkest);
   font-family: inherit;
-  font-size: 1rem;
-  font-weight: 600;
+  font-size: 0.875rem;
+  font-weight: 700;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
