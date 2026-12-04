@@ -57,3 +57,27 @@ button:active {
   background-color: #11592a;
   box-shadow: rgba(20, 70, 32, 0.2) 0 1px 0 inset;
 }
+
+/* A blog's title with its RSS link beside it (BlogPostItems/index.js). The
+   link wraps under the title on narrow screens. align-items keeps the link
+   its own height instead of stretching to the title's. */
+.blog-intro__title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: var(--ifm-heading-margin-bottom);
+}
+
+.blog-intro__title-row h1 {
+  margin-bottom: 0;
+}
+
+/* The sidebar shows the RSS link from 997px up (Docusaurus's desktop
+   breakpoint), so the copy by the title is for phones only. */
+@media (min-width: 997px) {
+  .blog-intro__rss {
+    display: none;
+  }
+}
