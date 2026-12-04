@@ -21,14 +21,19 @@ site is in `SETTINGS` at the top of the script.
 4. Asks for a title and tags, and (if turned on) whether it's a draft. All
    optional: leave them blank. **Cancel** on any question stops without
    posting.
+
+On every question, the keyboard's Return key starts a new line instead of
+moving on; tap the dialog's button to move on. In a title, lines are joined
+with spaces; in tags, a new line separates tags like a comma does.
 5. Reads the blog's template (`_template.md` by default) from the repository
    and fills in the title, tags, draft and date. Everything else in the
    template is kept. No template? It uses `defaultFrontMatter` instead.
 6. Shows the post and asks **Post this?** Nothing is saved before you tap
    **Post**.
 7. Saves it, for example as
-   `blog-micro/2026-12-03-first-words-of-the-post.md`, and offers to
-   open it.
+   `blog-micro/2026-12-03-first-words-of-the-post.md`, shows its address
+   on the site, and offers **Edit on GitHub**, which opens the file in
+   GitHub's editor to fix or add to it.
 
 ### When the connection or a service is down
 

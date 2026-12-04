@@ -245,20 +245,34 @@ function dialogText(text) {
 }
 
 /**
- * Asks a question; cancelling stops the shortcut without posting.
+ * Asks a question; cancelling stops the shortcut without posting. Every
+ * answer box takes several lines, so the keyboard's Return key adds a line
+ * instead of moving on: only the dialog's button moves on.
  *
  * Args:
  *     question: The question.
  *     prefill: The answer to start from.
- *     multiline: Whether the answer can have several lines.
  *
  * Returns:
  *     The answer, trimmed ("" when left blank).
  */
-function ask(question, prefill, multiline) {
-  const answer = prompt(question, prefill, multiline ? { multiline: true } : undefined);
+function ask(question, prefill) {
+  const answer = prompt(question, prefill, { multiline: true });
   if (answer === null || answer === undefined) abort(); // cancelled
   return String(answer).trim();
+}
+
+/**
+ * Joins the lines of a one-line answer, like a title typed with Return.
+ *
+ * Args:
+ *     text: The answer.
+ *
+ * Returns:
+ *     The text on one line, with single spaces between its lines.
+ */
+function oneLine(text) {
+  return text.split(/\s*\n\s*/).filter(Boolean).join(" ");
 }
 
 /**
@@ -383,7 +397,7 @@ function slugFrom(text, words, time) {
 
 /**
  * Turns comma-separated tags into a list, like "Climate, Food" to
- * ["Climate", "Food"].
+ * ["Climate", "Food"]. A new line also separates tags.
  *
  * Args:
  *     text: The tags as typed.
@@ -393,8 +407,8 @@ function slugFrom(text, words, time) {
  */
 function tagList(text) {
   const tags = [];
-  for (const tag of text.split(",")) {
-    const clean = tag.trim().replace(/^#/, "");
+  for (const tag of text.split(/[,\n]/)) {
+    const clean = tag.replace(/\s+/g, " ").trim().replace(/^#/, "");
     if (clean && !tags.some((kept) => kept.toLowerCase() === clean.toLowerCase())) tags.push(clean);
   }
   return tags;
@@ -623,6 +637,26 @@ function githubHeaders(token, raw) {
  */
 function githubUrl(path) {
   return `${SETTINGS.githubApiUrl.replace(/\/+$/, "")}/repos/${SETTINGS.repository}${path}`;
+}
+
+/**
+ * Makes the address of GitHub's editor for a file, to change it in the
+ * browser (or the GitHub app, if it opens github.com links).
+ *
+ * Args:
+ *     path: The file's path in the repository.
+ *     branch: The branch it's on.
+ *
+ * Returns:
+ *     Like https://github.com/owner/repo/edit/main/blog/post.md.
+ */
+function githubEditUrl(path, branch) {
+  const api = SETTINGS.githubApiUrl.replace(/\/+$/, "");
+  // github.com's API is api.github.com; GitHub Enterprise Server's is
+  // https://host/api/v3.
+  const web = api === "https://api.github.com" ? "https://github.com" : api.replace(/\/api\/v3$/, "");
+  const encoded = path.split("/").map(encodeURIComponent).join("/");
+  return `${web}/${SETTINGS.repository}/edit/${encodeURIComponent(branch)}/${encoded}`;
 }
 
 /**
@@ -1059,12 +1093,12 @@ if (SETTINGS.presetBlog) {
 const settings = settingsFor(blog);
 
 // 2. The text: shared text to check or edit, or typed now.
-const text = ask(`Post to ${blog.label}:`, sharedText, true);
+const text = ask(`Post to ${blog.label}:`, sharedText);
 if (!text) stop("The post has no text.");
 
 // 3. Optional details. Blank means none; Cancel stops without posting.
-const title = settings.askTitle ? ask("Title (leave blank for none)", "", false) : "";
-const tags = settings.askTags ? tagList(ask("Tags, separated by commas (or leave blank)", "", false)) : [];
+const title = settings.askTitle ? oneLine(ask("Title (leave blank for none)", "")) : "";
+const tags = settings.askTags ? tagList(ask("Tags, separated by commas (or leave blank)", "")) : [];
 let draft = false;
 if (settings.askDraft) {
   const how = choose("Publish now, or save as a draft (not shown on the site)?", "Publish?", ["Publish", "Save as draft"]);
@@ -1159,12 +1193,14 @@ if (SETTINGS.openPullRequest) {
   pullRequest = openPullRequest(saveBranch, branch, `Post to ${blog.label}: ${title || baseSlug}`, token);
   if (!pullRequest) stop(`The post is saved on the branch ${saveBranch}, but the pull request couldn't be opened. Open it on GitHub.`, "Almost posted");
 }
-const address = pullRequest || postAddress(list, blog, relativePath);
+// "Edit" opens the file in GitHub's editor, to fix or add to it right away.
+const editUrl = githubEditUrl(`${blog.folder}/${relativePath}`, saveBranch);
+const address = postAddress(list, blog, relativePath);
 const message = pullRequest
-  ? "Saved, and a pull request is open. It's published when the pull request is merged."
+  ? `Saved, and a pull request is open: ${pullRequest}\nIt's published when the pull request is merged.`
   : draft
     ? `Saved to ${blog.label} as a draft.`
-    : `Posted to ${blog.label}. It will be on the site once the site has rebuilt, usually in a few minutes.`;
-if (choose(message, draft ? "Saved" : "Posted", address ? ["Open", "Done"] : ["Done"]) === 0 && address) openUrl(address);
+    : `Posted to ${blog.label}. It will be on the site once the site has rebuilt, usually in a few minutes${address ? `, at ${address}` : ""}.`;
+if (choose(message, draft ? "Saved" : "Posted", ["Edit on GitHub", "Done"]) === 0) openUrl(editUrl);
 
 })();
