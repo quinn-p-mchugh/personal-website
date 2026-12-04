@@ -32,11 +32,14 @@ module.exports = defineConfig({
   workers: 2,
 
   // In GitHub Actions: no retries, since an accessibility problem is not
-  // flaky, and a short list of failures in the log plus a full report.
+  // flaky.
   // Docs: https://playwright.dev/docs/test-reporters
   retries: 0,
+  // On GitHub: problems as notes on the files ("github"), one dot per
+  // passed check in the log ("dot") instead of a line each, and the full
+  // report as a download.
   reporter: process.env.CI
-    ? [["github"], ["list"], ["html", { open: "never" }]]
+    ? [["github"], ["dot"], ["html", { open: "never" }]]
     : [["list"], ["html", { open: "never" }]],
 
   use: {
