@@ -251,7 +251,8 @@ const config = {
     [
       "@docusaurus/plugin-client-redirects",
       {
-        redirects: [{ from: "/welcome", to: "/about" }],
+        // The list is in src/utils/redirects.js.
+        redirects: require("./src/utils/redirects"),
       },
     ],
     "docusaurus-plugin-zooming",
