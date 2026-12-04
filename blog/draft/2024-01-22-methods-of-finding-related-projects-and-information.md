@@ -1,6 +1,5 @@
 ---
 title: "Things you should know about Jira before you begin"
-#slug: 
 #description: 
 #keywords: []
 tags: []

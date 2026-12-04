@@ -1,6 +1,5 @@
 ---
 title: ""
-#slug:
 #description:
 #keywords: []
 tags: ["A Pattern Language", "Christopher Alexander", "Architecture", "Design"]

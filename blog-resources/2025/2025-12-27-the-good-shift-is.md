@@ -1,6 +1,5 @@
 ---
 title: ""
-#slug:
 #description:
 #keywords: []
 tags: ["Green Transition", "Sustainable Futures", "Civic Innovation", "Institutional Innovation"]

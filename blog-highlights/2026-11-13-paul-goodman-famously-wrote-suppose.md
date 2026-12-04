@@ -1,6 +1,5 @@
 ---
 title: ""
-#slug:
 #description:
 #keywords: []
 tags: ["Paradigms", "Futurism", "Societal Transformation", "Social Change"]

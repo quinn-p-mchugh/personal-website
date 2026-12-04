@@ -3,7 +3,6 @@ title: "Become What You Hate: A mental framework for white males and other privi
 #description: 
 authors: qmchugh
 #image: 
-#slug: 
 tags: []
 #keywords: []
 hide_table_of_contents: false

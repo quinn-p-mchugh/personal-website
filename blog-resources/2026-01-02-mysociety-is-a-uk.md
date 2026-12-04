@@ -1,6 +1,5 @@
 ---
 title: ""
-#slug:
 #description:
 #keywords: []
 tags: ["Civic Tech", "Civic Engagement", "Citizenship", "Democracy"]

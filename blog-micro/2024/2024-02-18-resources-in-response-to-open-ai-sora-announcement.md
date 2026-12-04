@@ -1,6 +1,5 @@
 ---
 title: "Resources in Response to OpenAI's Sora Announcement"
-#slug:
 #description:
 #keywords: []
 tags: []

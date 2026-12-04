@@ -1,6 +1,5 @@
 ---
 title: "Notes on 'It's Basic': A documentary exploring the promise of unconditional cash transfers (UCTs) to help alleviate poverty"
-#slug:
 #description:
 #keywords: []
 tags: ["Social Innovation", "Social Policy", "Learn in Public"]

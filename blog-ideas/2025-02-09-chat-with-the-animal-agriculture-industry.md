@@ -1,6 +1,5 @@
 ---
 title: "A custom GPT trained on animal agriculture podcasts"
-#slug: 
 #description:
 #keywords: []
 tags: ["Collective Sense-making", "Animal Advocacy", "Strategy"]

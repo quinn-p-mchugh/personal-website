@@ -1,7 +1,6 @@
 ---
 dg-publish: false
 title: ""
-#slug: 
 #description: ""
 #keywords: []
 tags: []

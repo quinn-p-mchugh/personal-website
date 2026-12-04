@@ -1,6 +1,5 @@
 ---
 title: "Being bored requires practice"
-slug: being-bored-requires-practice
 #description: 
 #keywords: []
 tags: [Mental Health, Creativity, Knowledge]

@@ -1,31 +1,51 @@
-# Posting from my Android phone
+# Posting from an Android phone
 
-A home screen button that posts to any of my blogs. It runs
+A home screen button that posts to any blog on a Docusaurus site. It runs
 [`post-to-blog.js`](post-to-blog.js) in the free, open-source
-[HTTP Shortcuts](https://http-shortcuts.rmy.ch) app.
+[HTTP Shortcuts](https://http-shortcuts.rmy.ch) app, and saves posts to the
+site's GitHub repository, which publishes them when the site is built from
+it (Vercel, Netlify, GitHub Pages and so on).
+
+It works for other Docusaurus sites too: everything that's specific to a
+site is in `SETTINGS` at the top of the script.
 
 ## What it does
 
-1. Asks which blog (Microblog, Resources, Highlights, Ideas or Blog).
-2. Asks for the post's text. Text you shared to it from another app is
-   already filled in, so you can check or edit it.
-3. Asks for a title and tags. Both are optional: leave them blank for an
-   untitled post with no tags. **Cancel** on any question stops without
+1. If a post couldn't be saved last time, offers to send it first.
+2. Asks which blog. The list comes from the site's `/blogs.json` (made by
+   [`src/plugins/blogList.js`](../src/plugins/blogList.js) at each build), so
+   a new blog shows up after the next deploy. With one blog, or a preset
+   blog, it doesn't ask.
+3. Asks for the post's text. Text shared to it from another app is filled
+   in, to check or edit.
+4. Asks for a title and tags, and (if turned on) whether it's a draft. All
+   optional: leave them blank. **Cancel** on any question stops without
    posting.
-4. Reads that blog's `_template.md` from this repository and fills in the
-   title, tags, `draft: false` and the date (and `created`/`modified`, if the
-   template has them). Everything else in the template is kept as it is, so
-   change a template here and phone posts follow.
-5. Shows the post and asks **Post this?** Nothing is saved before you tap
+5. Reads the blog's template (`_template.md` by default) from the repository
+   and fills in the title, tags, draft and date. Everything else in the
+   template is kept. No template? It uses `defaultFrontMatter` instead.
+6. Shows the post and asks **Post this?** Nothing is saved before you tap
    **Post**.
-6. Saves the post to `main` as, for example,
-   `blog-micro/2026/2026-12-03-first-words-of-the-post.md`. If a post with
-   that name was already saved that day (often a second tap of the same
-   post), it asks before saving it again as `...-2`.
+7. Saves it, for example as
+   `blog-micro/2026/2026-12-03-first-words-of-the-post.md`, and offers to
+   open it.
 
-Saving to `main` starts the rest: Vercel rebuilds the site (a few minutes),
-then the "Cross-post to Mastodon and Bluesky" workflow sends the post to Mastodon and
-Bluesky.
+### When the connection or a service is down
+
+- **The site can't be reached:** it uses the blog list remembered from the
+  last post (then `SETTINGS.blogs`), and says so on the "Post this?" screen.
+- **GitHub can't give the template:** it tries three times, then uses the
+  remembered copy, and says so.
+- **The post can't be saved:** it keeps the post (and copies the text to the
+  clipboard). Tap the button again later and it offers to send it.
+- **The answer to "save" is lost:** it checks on GitHub whether the post was
+  saved before trying again, so a post is never saved twice. That check is
+  also made when a kept post is sent later.
+- **The same post twice** (a second tap): it asks before saving another post
+  with the same name on the same day.
+
+Remembering needs the `postingMemory` variable (setup step 3). Each post
+makes three requests: the blog list, the template, and the save.
 
 ## Setup (once)
 
@@ -37,36 +57,38 @@ needs Android 8 or newer.
 
 ### 2. Make a GitHub token
 
-The token lets the app save files to this repository, and nothing else.
+The token lets the app save files to one repository, and nothing else.
 
 1. On GitHub, open **Settings > Developer settings > Personal access tokens
    > Fine-grained tokens > Generate new token**
    ([docs](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#creating-a-fine-grained-personal-access-token)).
-2. **Repository access:** Only select repositories > `personal-website`.
+2. **Repository access:** Only select repositories > your site's repository.
 3. **Permissions > Repository permissions > Contents:** Read and write.
-   (GitHub adds Metadata: Read-only by itself.)
+   (GitHub adds Metadata: Read-only by itself.) If you turn on
+   `openPullRequest`, also **Pull requests:** Read and write.
 4. **Expiration:** your choice. When it expires, posting says "GitHub didn't
    accept the token"; make a new one and paste it in (step 3).
-5. Copy the token. Keep it out of notes, chats and this repository.
+5. Copy the token. Keep it out of notes, chats and the repository.
 
-What the token can do: change the contents of files in this repository,
-which includes publishing posts. It can't reach other repositories or
-change this one's settings, and GitHub asks for a separate "Workflows"
+What the token can do: change the contents of files in that repository,
+which includes publishing posts. It can't reach other repositories or change
+the repository's settings, and GitHub asks for a separate "Workflows"
 permission (which this token doesn't have) to change the files in
-`.github/workflows`. If your phone is lost,
-delete the token on GitHub (same page) and the button stops working.
+`.github/workflows`. If your phone is lost, delete the token on GitHub (same
+page) and the button stops working.
 
 ### 3. Add the variables
 
 In HTTP Shortcuts, open the menu (**⋮**) > **Variables**
-([docs](https://http-shortcuts.rmy.ch/variables)) and add:
+([docs](https://http-shortcuts.rmy.ch/variables)) and add these three
+**Static Variables**. The names must match the `...Variable` settings in the
+script.
 
-| Name | Type | Settings |
-|---|---|---|
-| `githubToken` | Static Variable | Paste the token. Turn on **Treat value as secret**. |
-| `sharedText` | Static Variable | Leave the value empty. In its advanced settings, turn on **Allow Receiving Value from Share Dialog** and choose the text (not the title). The script empties it after each use, so old shared text is never posted again. |
-
-The names must match exactly.
+| Name | Settings |
+|---|---|
+| `githubToken` | Paste the token. Turn on **Treat value as secret**. |
+| `sharedText` | Leave it empty. In its advanced settings, turn on **Allow Receiving Value from Share Dialog** and choose the text (not the title). The script empties it after each use. |
+| `postingMemory` | Leave it empty. The script keeps the blog list, templates and any unsent post here. Optional, but without it nothing is remembered for when the connection is down. |
 
 ### 4. Make the shortcut
 
@@ -74,69 +96,123 @@ The names must match exactly.
 2. In its **Scripting** section, paste all of
    [`post-to-blog.js`](post-to-blog.js)
    ([raw file](https://raw.githubusercontent.com/quinn-p-mchugh/personal-website/main/phone-posting/post-to-blog.js)).
-3. Save, then long-press the shortcut and place it on your home screen.
-4. Try it once without posting: change `const DRY_RUN = false;` near the
-   top to `true`, run it, and check the file it shows. Change it back to
-   `false` to post for real.
-5. Optional, Android 11 or newer: under **Trigger & Execution Settings**,
+3. Change `SETTINGS` at the top if your site isn't this one (see below).
+4. Save, then long-press the shortcut and place it on your home screen.
+5. Try it once without posting: set `dryRun: true`, run it, and check the
+   file it shows. Set it back to `false` to post for real.
+6. Optional, Android 11 or newer: under **Trigger & Execution Settings**,
    turn on Direct Share, so `Post` shows at the top of the share menu.
 
 ### One button per blog (optional)
 
 Make a copy of the shortcut for each blog you post to often, and in each
-copy change the line near the top:
+copy set `presetBlog` to the blog's name as the menu shows it, or its folder
+(like `"blog-micro"`), in any letter case. That button then skips the
+"which blog?" question.
+
+## Settings
+
+All in `SETTINGS` at the top of the script; each is explained there.
+
+| Setting | Default | What it's for |
+|---|---|---|
+| `repository`, `branch` | this site, `main` | Where posts are saved. A blank `branch` uses the repository's default branch. |
+| `openPullRequest` | `false` | `true` saves each post on its own branch and opens a pull request, for repositories that don't allow saving to the main branch. |
+| `githubApiUrl` | GitHub's | Only for GitHub Enterprise Server. |
+| `siteUrl`, `blogListUrl` | this site | Links to posts, and where the site lists its blogs. A blank `blogListUrl` uses only `blogs`. |
+| `blogs` | none | The blogs to offer when there's no blog list: `[{ label: "Blog", folder: "blog", route: "blog" }]`. |
+| `presetBlog` | ask | Always post to this blog. |
+| `fileName`, `yearFolders`, `slugWords` | `{year}-{month}-{day}-{slug}.md`, `auto`, 6 | How files are named and where they go. Use `.mdx` or `{year}-{month}-{day}-{slug}/index.md` if your site does. |
+| `templateFile`, `whenNoTemplate`, `defaultFrontMatter` | `_template.md`, `default`, none | Which template to read (in the blog's folder, or from the repository's top with a leading `/`), and what to do without one. |
+| `fields`, `dateFormat`, `timestampFields` | `title`, `tags`, `date`, `draft`; `local`; `created`, `modified` | Which front matter fields are filled in, and how the date is written. Set a field to `""` to leave it alone. |
+| `askTitle`, `askTags`, `askDraft`, `confirmBeforePosting` | on, on, off, on | Which questions are asked. |
+| `escapeMdx` | on | Keeps `{`, `}`, `<` and lines starting `import`/`export` from breaking the site's build (see "Formatting"). |
+| `commitMessage` | `Post "{slug}" to {blog} from my phone` | The commit message. |
+| `tokenVariable`, `sharedTextVariable`, `memoryVariable` | as in step 3 | The app variables' names. |
+| `dryRun` | `false` | Show the file without saving it. |
+
+For a setting that differs for one blog, add it to `BLOG_SETTINGS`, under
+the blog's folder:
 
 ```js
-const PRESET_BLOG = "Microblog";
+const BLOG_SETTINGS = {
+  "blog-ideas": { templateFile: "idea-template.md", askTags: false },
+};
 ```
 
-That button then skips the "which blog?" question.
+### Templates
+
+A template is any Markdown file, usually with front matter:
+
+```md
+---
+title: ""
+tags: []
+authors: qmchugh
+hide_table_of_contents: true
+draft: true
+---
+```
+
+The fields in `fields` are filled in (and added if missing); the rest is
+kept, including commented-out lines like `#slug:`. If the template's body
+has `{content}`, the post's text goes there, so a template can add text
+around every post; otherwise the text replaces the body. A blog without a
+template file gets `defaultFrontMatter`, so set `authors` there if your blog
+needs it.
 
 ## Using it
 
 - **Short posts:** tap `Post` and type.
 - **Longer posts, or text from elsewhere:** write in any app (Markor,
   Obsidian, a browser selection), tap **Share**, then `Post`.
-- **Titles:** posts with a title cross-post as the title and a link; posts
-  without one cross-post in full. See the crosspost plugin's README.
-- **Formatting:** Markdown works (`**bold**`, `[link](https://…)`). The
-  characters `{`, `}` and `<`, and lines starting with `import` or `export`,
-  are escaped so they show as typed: unescaped, they would stop the whole
-  site from building (Docusaurus reads posts as MDX). That also means HTML
-  tags and MDX components typed on the phone show as text.
+- **Titles:** on this site, posts with a title cross-post as the title and a
+  link; posts without one cross-post in full.
+- **Formatting:** Markdown works (`**bold**`, `[link](https://…)`). With
+  `escapeMdx` on, `{`, `}` and `<`, and lines starting with `import` or
+  `export`, are escaped so they show as typed: unescaped, they would stop
+  the whole site from building (Docusaurus reads posts as MDX). HTML tags
+  and MDX components typed on the phone show as text.
 - **Photos:** not supported yet; add them later on a computer.
 - **Changing or deleting a post:** edit or delete its file on GitHub (the
-  GitHub app works). A post already on Mastodon or Bluesky must be changed
-  there too.
+  GitHub app works). A post already cross-posted must be changed there too.
 
 ## When something goes wrong
 
 The shortcut shows a "Not posted" message saying why. Nothing is saved
-unless it says "Posted".
+unless it says "Posted" (or "Saved", for drafts).
 
 | Message | What to do |
 |---|---|
 | Set the githubToken variable first | Do setup step 3. |
-| GitHub didn't accept the token | It expired or was mistyped: make a new one (step 2) and paste it into `githubToken`. |
-| The token can't write to … | Give the token **Contents: Read and write** for `personal-website`. |
-| GitHub couldn't find the file or repository | Check the token covers `personal-website`, and that the blog's folder still has `_template.md`. |
-| … `_template.md` can't be used | The template must start with front matter between `---` lines. |
-| Couldn't reach GitHub | Check your connection. If it happened while saving, check the repository's [commits](https://github.com/quinn-p-mchugh/personal-website/commits/main) first: the post may have been saved, and posting again would post it twice. |
-| GitHub was busy with another change | Another change was being saved at that moment. Try again. |
+| GitHub didn't accept the token | It expired or was mistyped: make a new one (step 2) and paste it in. |
+| The token isn't allowed to do this | Give it **Contents: Read and write** for the repository (and **Pull requests** with `openPullRequest`). |
+| GitHub couldn't find it | Check `repository`, and that the token covers it. |
+| GitHub says too many requests | Wait a few minutes. |
+| GitHub seems to be having trouble | Try later; [githubstatus.com](https://www.githubstatus.com) shows what's going on. |
+| It's kept: tap the button again later | The post wasn't saved but is kept. Tap the button when you're back online and choose **Send it now**. |
+| It couldn't be kept | Add the `postingMemory` variable. The text is on your clipboard. |
+| No blogs to post to | The site's blog list couldn't be read and nothing is remembered: check the site, or set `blogs`. |
+| … doesn't exist, and whenNoTemplate is "stop" | Add the template, or set `whenNoTemplate: "default"`. |
+| … couldn't be read, and no copy is remembered | GitHub is unreachable and this blog's template hasn't been read before. Try again later. |
+| presetBlog is "…" | Use one of the blog names listed. |
 | … names … are all taken today | Five posts with that name already exist today. Add a title, which names the file. |
-| PRESET_BLOG is "…" | Fix the name at the top of the script to one of the listed blogs. |
 
-If `Post` doesn't appear in the share menu, open the shortcut's script,
-delete the word `"sharedText"` in `variableOrEmpty("sharedText")`, and insert
-the variable with the editor's variable button instead, so the app sees that
-the shortcut uses it.
+If `Post` doesn't appear in the share menu, insert the `sharedText`
+variable with the script editor's variable button where the script reads it
+(`readVariable(SETTINGS.sharedTextVariable)`), so the app sees that the
+shortcut uses it.
+
+If the app waits a long time on a bad connection, look for a timeout in
+the shortcut's settings and shorten it.
 
 ## Changing it
 
-- **A new blog:** add it to `BLOGS` in `post-to-blog.js`, with its folder,
-  its address on the site (`routeBasePath` in `docusaurus.config.js`) and
-  whether posts go in year folders. Its folder needs a `_template.md`.
-- **Other settings** are at the top of `post-to-blog.js`: the repository,
-  branch, site address and how many words name the file.
-- After changing the script, paste the new version into the app again
-  (keeping any `PRESET_BLOG` you set).
+- **A new blog:** nothing to change here. Deploy the site with the blog
+  (and its template, if it uses one). Its menu name is its `blogTitle`,
+  without the words all the blogs' titles start with; set `labels` in the
+  blog list plugin's options to choose another.
+- After changing the script, paste the new version into the app again,
+  keeping your own `SETTINGS`.
+- Tests: `npm run test:unit` runs the script against a fake app, site and
+  GitHub (`tests/unit/phonePosting.test.js`).

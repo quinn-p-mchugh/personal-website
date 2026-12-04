@@ -13,7 +13,7 @@
     "deploy": "docusaurus deploy",
     "clear": "docusaurus clear",
     "test": "npm test --workspace docusaurus-plugin-crosspost && npm run test:unit",
-    "test:unit": "node --test tests/unit/untitledPosts.test.js",
+    "test:unit": "node --test tests/unit/untitledPosts.test.js tests/unit/blogList.test.js tests/unit/phonePosting.test.js tests/unit/postAddresses.test.js",
     "test:site": "playwright test",
     "serve": "docusaurus serve",
     "write-translations": "docusaurus write-translations",

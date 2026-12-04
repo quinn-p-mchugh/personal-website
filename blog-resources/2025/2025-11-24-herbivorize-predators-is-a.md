@@ -1,6 +1,5 @@
 ---
 title: ""
-#slug:
 #description:
 #keywords: []
 tags: ["Wild Animal Suffering", "Herbivorize Predators"]

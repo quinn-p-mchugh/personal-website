@@ -1,6 +1,5 @@
 ---
 title: "Add Meetup.com Events to RSS"
-slug: add-meetup-events-to-rss
 #description: 
 #keywords: []
 tags: ["RSS", "Community", "Personal Information Management (PIM)"]

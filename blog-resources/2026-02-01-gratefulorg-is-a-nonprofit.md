@@ -1,6 +1,5 @@
 ---
 title: ""
-#slug:
 #description:
 #keywords: []
 tags: ["Gratitude", "Purpose", "Purposeful Living", "Mindfulness"]

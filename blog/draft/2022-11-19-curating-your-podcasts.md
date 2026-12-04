@@ -1,5 +1,4 @@
 ---
-slug: curating-your-podcasts
 title: Curating your podcasts
 authors: qmchugh
 draft: true

@@ -1,6 +1,5 @@
 ---
 title: ""
-#slug:
 #description:
 #keywords: []
 tags: ["Local-First", "Open Source", "P2P", "Peer-to-Peer", "Software Development", "Software Engineering"]

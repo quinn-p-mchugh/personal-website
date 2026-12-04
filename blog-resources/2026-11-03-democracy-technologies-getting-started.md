@@ -1,6 +1,5 @@
 ---
 title: ""
-#slug:
 #description:
 #keywords: []
 tags: ["Democracy", "Civic Tech", "Civic Technology", "Digital Democracy"]

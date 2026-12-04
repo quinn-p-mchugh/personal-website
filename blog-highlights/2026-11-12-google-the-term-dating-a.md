@@ -1,6 +1,5 @@
 ---
 title: ""
-#slug:
 #description:
 #keywords: []
 tags: ["Psychopathy", "Sociopathy", "Mental Health", "Stigma", "Prejudice"]

@@ -27,6 +27,8 @@ import tailwindPlugin from "./plugins/tailwind.config.cjs";
 const { themes } = require("prism-react-renderer");
 // Labels for posts without a title (sidebar, browser tab, feeds).
 const untitledPosts = require("./src/utils/untitledPosts");
+// Blog post addresses without dates (and redirects from the dated ones).
+const postAddresses = require("./src/utils/postAddresses");
 const lightCodeTheme = themes.github;
 const darkCodeTheme = themes.dracula;
 
@@ -97,6 +99,23 @@ const crosspost = {
     },
   ],
 };
+
+/**
+ * Each blog's posts, after loading: addresses without dates
+ * (src/utils/postAddresses.js), then labels for untitled posts
+ * (src/utils/untitledPosts.js).
+ * Docs: https://docusaurus.io/docs/api/plugins/@docusaurus/plugin-content-blog#processBlogPosts
+ *
+ * Args:
+ *     options: { blogPosts } from Docusaurus.
+ *
+ * Returns:
+ *     A promise of the posts.
+ */
+async function processBlogPosts({ blogPosts }) {
+  await postAddresses.removeDatesFromAddresses({ blogPosts });
+  return untitledPosts.labelUntitledPosts({ words: contentConfig.blogConfig.untitledLabelWords })({ blogPosts });
+}
 
 const plugins = {
   remarkPlugins: [
@@ -243,12 +262,18 @@ const config = {
 
   plugins: [
     tailwindPlugin,
+    // Publishes /blogs.json, the list of blogs, for the phone posting
+    // button (phone-posting/). See src/plugins/blogList.js.
+    "./src/plugins/blogList",
     // Old addresses that now live somewhere else, so existing links keep
     // working. Docs: https://docusaurus.io/docs/api/plugins/@docusaurus/plugin-client-redirects
     [
       "@docusaurus/plugin-client-redirects",
       {
-        redirects: [{ from: "/welcome", to: "/about" }],
+        // Moved pages, listed in src/utils/redirects.js.
+        redirects: require("./src/utils/redirects"),
+        // Each blog post's old dated address (src/utils/postAddresses.js).
+        createRedirects: postAddresses.createRedirects,
       },
     ],
     "docusaurus-plugin-zooming",
@@ -294,7 +319,7 @@ const config = {
         showLastUpdateTime: true,
         onInlineTags: contentConfig.onInlineTags,
         onUntruncatedBlogPosts: contentConfig.blogConfig.onUntruncatedBlogPosts,
-        processBlogPosts: untitledPosts.labelUntitledPosts({ words: contentConfig.blogConfig.untitledLabelWords }),
+        processBlogPosts,
         feedOptions: {
           title: contentConfig.blogConfig.ideasBlog.title,
           description: contentConfig.blogConfig.ideasBlog.description,
@@ -336,7 +361,7 @@ const config = {
         showLastUpdateTime: true,
         onInlineTags: contentConfig.onInlineTags,
         onUntruncatedBlogPosts: contentConfig.blogConfig.onUntruncatedBlogPosts,
-        processBlogPosts: untitledPosts.labelUntitledPosts({ words: contentConfig.blogConfig.untitledLabelWords }),
+        processBlogPosts,
         feedOptions: {
           title: contentConfig.blogConfig.microBlog.title,
           description: contentConfig.blogConfig.microBlog.description,
@@ -378,7 +403,7 @@ const config = {
         showLastUpdateTime: true,
         onInlineTags: contentConfig.onInlineTags,
         onUntruncatedBlogPosts: contentConfig.blogConfig.onUntruncatedBlogPosts,
-        processBlogPosts: untitledPosts.labelUntitledPosts({ words: contentConfig.blogConfig.untitledLabelWords }),
+        processBlogPosts,
         feedOptions: {
           title: contentConfig.blogConfig.resourcesBlog.title,
           description: contentConfig.blogConfig.resourcesBlog.description,
@@ -420,7 +445,7 @@ const config = {
         showLastUpdateTime: true,
         onInlineTags: contentConfig.onInlineTags,
         onUntruncatedBlogPosts: contentConfig.blogConfig.onUntruncatedBlogPosts,
-        processBlogPosts: untitledPosts.labelUntitledPosts({ words: contentConfig.blogConfig.untitledLabelWords }),
+        processBlogPosts,
         feedOptions: {
           title: contentConfig.blogConfig.highlightsBlog.title,
           description: contentConfig.blogConfig.highlightsBlog.description,
@@ -462,7 +487,7 @@ const config = {
         showLastUpdateTime: true,
         onInlineTags: contentConfig.onInlineTags,
         onUntruncatedBlogPosts: contentConfig.blogConfig.onUntruncatedBlogPosts,
-        processBlogPosts: untitledPosts.labelUntitledPosts({ words: contentConfig.blogConfig.untitledLabelWords }),
+        processBlogPosts,
         feedOptions: {
           title: contentConfig.blogConfig.musicBlog.title,
           description: contentConfig.blogConfig.musicBlog.description,
@@ -509,7 +534,7 @@ const config = {
           showLastUpdateTime: true,
           onInlineTags: contentConfig.onInlineTags,
           onUntruncatedBlogPosts: contentConfig.blogConfig.onUntruncatedBlogPosts,
-          processBlogPosts: untitledPosts.labelUntitledPosts({ words: contentConfig.blogConfig.untitledLabelWords }),
+          processBlogPosts,
           feedOptions: {
             title: contentConfig.blogConfig.blog.title,
             description: contentConfig.blogConfig.blog.description,

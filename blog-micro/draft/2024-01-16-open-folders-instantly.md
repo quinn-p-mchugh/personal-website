@@ -1,6 +1,5 @@
 ---
 title: "Open Folders Instantly: Use AutoHotKey to quickly open folders in Visual Studio Code"
-slug: open-folders-instantly
 #description: 
 keywords: ["open folder with shortuct", "open folder with hotstring", "open folder with hotkey", "open folder auto hot key", "open folder ahk", "open folder visual studio code", "open folder vs code"]
 tags: []

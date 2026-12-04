@@ -1,6 +1,5 @@
 ---
 title: ""
-#slug:
 #description:
 #keywords: []
 tags: ["Software Development", "Open Source", "Dev Tools", "Productivity"]

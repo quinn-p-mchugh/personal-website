@@ -1,5 +1,4 @@
 ---
-slug: selecting-a-podcast-app
 title: Selecting a podcast app
 authors: qmchugh
 draft: true

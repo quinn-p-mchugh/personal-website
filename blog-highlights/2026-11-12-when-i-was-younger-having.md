@@ -1,6 +1,5 @@
 ---
 title: ""
-#slug:
 #description:
 #keywords: []
 tags: ["Gathering", "Hosting", "Belonging", "Presence", "Togetherness", "Parties"]

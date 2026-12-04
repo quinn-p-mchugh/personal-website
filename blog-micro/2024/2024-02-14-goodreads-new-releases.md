@@ -1,6 +1,5 @@
 ---
 title: "Discover new books with Goodreads New Releases"
-#slug:
 #description:
 #keywords: []
 tags: ["Information Management", "Learn in Public"]
