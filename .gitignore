@@ -1,4 +1,10 @@
-.*
+# Hidden folders from editors and note apps (not "all hidden files", which
+# also hid .github, .vale.ini and other files the site needs).
+.obsidian/
+.trash/
+.idea/
+.vscode/
+!.vscode/extensions.json
 # dependencies
 /node_modules
 # Packages installed for the local plugin (npm workspace)
@@ -25,4 +31,3 @@ plugins/*/node_modules
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
-.vscode/settings.json
