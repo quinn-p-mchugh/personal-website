@@ -36,6 +36,12 @@ test("only blogs with posts are listed as having a feed", () => {
   assert.deepEqual(blogList.blogsWithPosts(["/blog"], [content("/blog-micro/hi")]), [], "/blog doesn't match /blog-micro posts");
 });
 
+test("each blog gets a short label for the subscribe page", () => {
+  const intros = { "/blog": { title: "Quinn McHugh's Blog" }, "/ideas": { title: "Quinn McHugh's Idea Feed" } };
+  assert.deepEqual(blogList.shortLabels(intros), { "/blog": "Blog", "/ideas": "Idea Feed" });
+  assert.deepEqual(blogList.shortLabels({ "/blog": { title: "My Blog" } }), { "/blog": "My Blog" }, "one blog: nothing left out");
+});
+
 test("postBuild writes the site's address and only the blogs", async () => {
   const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "blog-list-out-"));
   const plugin = blogList({ siteDir: "/site", siteConfig: { url: "https://example.org", baseUrl: "/docs/" } }, { fileName: "list.json" });

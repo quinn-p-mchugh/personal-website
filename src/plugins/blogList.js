@@ -34,9 +34,12 @@
  * It also tells the site's own pages which blogs have posts, and so a feed
  * (a blog without posts has none). The subscribe page (src/pages/subscribe.js)
  * reads this with usePluginData("blog-list"), which gives:
- *   { blogsWithPosts: ["/blog", "/ideas", ...] }
- * These are the addresses in customFields.blogIntros (docusaurus.config.js)
- * that have at least one post.
+ *   { blogsWithPosts: ["/blog", "/ideas", ...],
+ *     labels: { "/blog": "Blog", "/ideas": "Idea Feed", ... } }
+ *   - blogsWithPosts: the addresses in customFields.blogIntros
+ *     (docusaurus.config.js) that have at least one post;
+ *   - labels: each blog's short name, made the same way as in blogs.json
+ *     (the title without the words every title starts with).
  *
  * Docs: https://docusaurus.io/docs/api/plugin-methods/lifecycle-apis#postBuild
  *       https://docusaurus.io/docs/api/plugin-methods/lifecycle-apis#allContentLoaded
@@ -128,6 +131,26 @@ function blogsWithPosts(blogAddresses, blogContents) {
 }
 
 /**
+ * Gives each blog a short name for headings and menus.
+ *
+ * Args:
+ *     blogIntros: Each blog's { title } by address (customFields.blogIntros).
+ *
+ * Returns:
+ *     Each blog's title without the words every title starts with (like
+ *     "Quinn McHugh's "), by address.
+ */
+function shortLabels(blogIntros) {
+  const prefix = sharedStart(Object.values(blogIntros).map((blog) => blog.title || ""));
+  return Object.fromEntries(
+    Object.entries(blogIntros).map(([address, blog]) => {
+      const title = blog.title || address;
+      return [address, prefix && title.startsWith(prefix) ? title.slice(prefix.length) : title];
+    }),
+  );
+}
+
+/**
  * The plugin.
  *
  * Args:
@@ -144,7 +167,8 @@ module.exports = function blogListPlugin(context, options = {}) {
     async allContentLoaded({ allContent, actions }) {
       const addresses = Object.keys(context.siteConfig?.customFields?.blogIntros || {});
       const contents = Object.values(allContent[BLOG_PLUGIN] || {});
-      actions.setGlobalData({ blogsWithPosts: blogsWithPosts(addresses, contents) });
+      const intros = context.siteConfig?.customFields?.blogIntros || {};
+      actions.setGlobalData({ blogsWithPosts: blogsWithPosts(addresses, contents), labels: shortLabels(intros) });
     },
     async postBuild({ plugins, outDir }) {
       const blogPlugins = plugins.filter((plugin) => plugin.name === BLOG_PLUGIN && plugin.options);
@@ -167,3 +191,4 @@ module.exports.describeBlog = describeBlog;
 module.exports.sharedStart = sharedStart;
 module.exports.addressStyle = addressStyle;
 module.exports.blogsWithPosts = blogsWithPosts;
+module.exports.shortLabels = shortLabels;
