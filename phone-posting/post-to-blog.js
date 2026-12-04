@@ -73,15 +73,12 @@ const SETTINGS = {
    * The new file's name inside the blog's folder. Placeholders: {year},
    * {month}, {day}, {hour}, {minute}, {slug}. May include folders, like
    * "{year}-{month}-{day}-{slug}/index.md". Use .mdx for MDX files.
+   * Folders are part of the post's address on the site, so posts go
+   * straight into the blog's folder by default (move them into year
+   * folders later only with a slug; see README.md, "Archiving").
    * Docs: https://docusaurus.io/docs/blog#adding-posts
    */
   fileName: "{year}-{month}-{day}-{slug}.md",
-  /**
-   * Put the file in a folder named for the year (like 2026/):
-   * true, false, or "auto" (as the blog list says, else as the blog's
-   * folder already does on GitHub).
-   */
-  yearFolders: "auto",
   /** How many words of the title (or text) make {slug}. */
   slugWords: 6,
 
@@ -157,7 +154,7 @@ const SETTINGS = {
 
 /**
  * Settings for single blogs, by folder, overriding SETTINGS for that blog:
- * templateFile, whenNoTemplate, defaultFrontMatter, fileName, yearFolders,
+ * templateFile, whenNoTemplate, defaultFrontMatter, fileName,
  * fields, dateFormat, askTitle, askTags, askDraft. Example:
  *   "blog-ideas": { templateFile: "idea-template.md", askTags: false },
  */
@@ -741,23 +738,6 @@ function fileExists(path, branch, token) {
 }
 
 /**
- * Lists a folder in the repository.
- *
- * Args:
- *     path: The folder's path.
- *     branch: The branch.
- *     token: The GitHub token.
- *
- * Returns:
- *     Its entries ([{ name, type }]), or null when it can't be read.
- */
-function listFolder(path, branch, token) {
-  const result = requestWithRetries(contentsUrl(path, branch), { headers: githubHeaders(token, false) });
-  const entries = result.status === "success" ? jsonOf(result) : null;
-  return Array.isArray(entries) ? entries : null;
-}
-
-/**
  * Asks GitHub to create a file. Not retried by itself: see saveFile.
  *
  * Args:
@@ -947,37 +927,14 @@ function findBlog(blogs, name) {
  *     The merged settings.
  */
 function settingsFor(blog) {
-  const keys = ["templateFile", "whenNoTemplate", "defaultFrontMatter", "fileName", "yearFolders", "fields", "dateFormat", "timestampFields", "askTitle", "askTags", "askDraft", "escapeMdx"];
+  const keys = ["templateFile", "whenNoTemplate", "defaultFrontMatter", "fileName", "fields", "dateFormat", "timestampFields", "askTitle", "askTags", "askDraft", "escapeMdx"];
   const merged = {};
   for (const key of keys) {
-    const own = blog[key] !== undefined && key !== "yearFolders" ? blog[key] : undefined;
+    const own = blog[key];
     const perBlog = (BLOG_SETTINGS[blog.folder] || {})[key];
     merged[key] = perBlog !== undefined ? perBlog : own !== undefined ? own : SETTINGS[key];
   }
   return merged;
-}
-
-/**
- * Decides whether a post goes in a folder named for the year.
- *
- * Args:
- *     blog: The blog (its yearFolders, if the list says).
- *     settings: The blog's settings.
- *     branch: The branch.
- *     token: The GitHub token.
- *
- * Returns:
- *     true or false. With "auto": as the blog list says; else whether the
- *     blog's folder has a year folder (or no dated posts at its top); and
- *     true when it can't be checked, like most blogs.
- */
-function decideYearFolders(blog, settings, branch, token) {
-  if (settings.yearFolders === true || settings.yearFolders === false) return settings.yearFolders;
-  if (typeof blog.yearFolders === "boolean") return blog.yearFolders;
-  const entries = listFolder(blog.folder, branch, token);
-  if (!entries) return true;
-  if (entries.some((entry) => entry.type === "dir" && /^\d{4}$/.test(entry.name))) return true;
-  return !entries.some((entry) => entry.type === "file" && /^\d{4}-\d{2}-\d{2}-.+\.mdx?$/.test(entry.name));
 }
 
 /**
@@ -1126,12 +1083,8 @@ try {
 }
 const time = timeParts(new Date());
 const file = buildFile(template, { title, tags, draft, text, time }, settings);
-const yearFolders = decideYearFolders(blog, settings, branch, token);
 const baseSlug = slugFrom(title || text, SETTINGS.slugWords, time);
-const relativePathFor = (slug) => {
-  const name = fillPlaceholders(settings.fileName, { ...time, slug });
-  return yearFolders ? `${time.year}/${name}` : name;
-};
+const relativePathFor = (slug) => fillPlaceholders(settings.fileName, { ...time, slug });
 saveMemory(memory); // remember the list and template for next time
 
 if (SETTINGS.dryRun) {

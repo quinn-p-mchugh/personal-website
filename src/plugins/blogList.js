@@ -10,8 +10,7 @@
  *     "baseUrl": "/",
  *     "blogs": [
  *       { "id": "blog-music", "folder": "blog-music", "route": "music",
- *         "title": "Quinn McHugh's Music Recs", "label": "Music Recs",
- *         "yearFolders": true }, ...
+ *         "title": "Quinn McHugh's Music Recs", "label": "Music Recs" }, ...
  *     ]
  *   }
  *   - folder: the blog's folder in the repository, from the site's folder;
@@ -19,11 +18,7 @@
  *   - title: its title (blogTitle);
  *   - label: a short name for menus: the title without the words every
  *     blog's title starts with (like "Quinn McHugh's "), unless set in
- *     this plugin's "labels" option;
- *   - yearFolders: whether its posts are in folders named for the year
- *     (like 2026/), from the folder's contents at build time: true when it
- *     has such a folder, false when it keeps dated posts directly in it,
- *     null when it can't tell (a new, empty blog).
+ *     this plugin's "labels" option.
  *
  * Options (all optional), in docusaurus.config.js:
  *   ["./src/plugins/blogList", { fileName: "blogs.json",
@@ -39,12 +34,6 @@ const path = require("path");
 
 /** The name Docusaurus gives each blog plugin. */
 const BLOG_PLUGIN = "docusaurus-plugin-content-blog";
-
-/** A folder named for a year, like 2026. */
-const YEAR_FOLDER = /^\d{4}$/;
-
-/** A dated post file or folder, like 2026-12-03-title.md. */
-const DATED_POST = /^\d{4}-\d{2}-\d{2}-/;
 
 /**
  * Finds the words every title starts with, like "Quinn McHugh's ".
@@ -67,28 +56,6 @@ function sharedStart(titles) {
 }
 
 /**
- * Tells whether a blog's posts are in folders named for the year.
- *
- * Args:
- *     folder: The blog's folder, as a full path.
- *
- * Returns:
- *     true when it has a folder named for a year; false when it has dated
- *     posts directly in it; null when neither (or it can't be read).
- */
-function hasYearFolders(folder) {
-  let entries;
-  try {
-    entries = fs.readdirSync(folder, { withFileTypes: true });
-  } catch {
-    return null;
-  }
-  if (entries.some((entry) => entry.isDirectory() && YEAR_FOLDER.test(entry.name))) return true;
-  if (entries.some((entry) => DATED_POST.test(entry.name))) return false;
-  return null;
-}
-
-/**
  * Describes one blog for blogs.json.
  *
  * Args:
@@ -98,7 +65,7 @@ function hasYearFolders(folder) {
  *     labels: Labels by blog id, from this plugin's options.
  *
  * Returns:
- *     { id, folder, route, title, label, yearFolders }.
+ *     { id, folder, route, title, label }.
  */
 function describeBlog(options, siteDir, prefix = "", labels = {}) {
   const fullFolder = path.resolve(siteDir, options.path);
@@ -110,7 +77,6 @@ function describeBlog(options, siteDir, prefix = "", labels = {}) {
     route: String(options.routeBasePath || "").replace(/^\/+|\/+$/g, ""),
     title,
     label: labels[options.id] || shortTitle || title,
-    yearFolders: hasYearFolders(fullFolder),
   };
 }
 

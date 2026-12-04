@@ -15,9 +15,9 @@ const BLOG_LIST = {
   siteUrl: "https://quinnmchugh.net",
   baseUrl: "/",
   blogs: [
-    { id: "blog-micro", folder: "blog-micro", route: "blog-micro", label: "Micro Blog", yearFolders: true },
-    { id: "blog-ideas", folder: "blog-ideas", route: "ideas", label: "Idea Feed", yearFolders: false },
-    { id: "blog-music", folder: "blog-music", route: "music", label: "Music Recs", yearFolders: null },
+    { id: "blog-micro", folder: "blog-micro", route: "blog-micro", label: "Micro Blog" },
+    { id: "blog-ideas", folder: "blog-ideas", route: "ideas", label: "Idea Feed" },
+    { id: "blog-music", folder: "blog-music", route: "music", label: "Music Recs" },
   ],
 };
 const TEMPLATE = "---\ntitle: \"\"\n#slug:\ntags: []\nauthors: qmchugh\nhide_table_of_contents: true\ndraft: true\n---\n";
@@ -133,11 +133,11 @@ test("posts to the chosen blog, from its template, after a last check", () => {
   const result = run({ answers: ["Hello {world} <3", "My Title", "Food, #food, Climate"] });
   assert.equal(result.ended, "finished");
   assert.deepEqual(titles(result), ["menu", "prompt", "prompt", "prompt", "Post this?", "Posted"]);
-  const filePath = `blog-micro/${today.year}/${today.day}-my-title.md`;
+  const filePath = `blog-micro/${today.day}-my-title.md`;
   assert.deepEqual(result.saved, [filePath]);
   const file = result.files[filePath];
   assert.match(file, /^---\ntitle: "My Title"\n#slug:\ntags: \["Food","Climate"\]\nauthors: qmchugh\nhide_table_of_contents: true\ndraft: false\ndate: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\n---\n\nHello \\\{world\\\} \\<3\n$/);
-  assert.match(result.opened[0], new RegExp(`/blog-micro/${today.day.replace(/-/g, "/")}/${today.year}/my-title$`));
+  assert.match(result.opened[0], new RegExp(`/blog-micro/${today.day.replace(/-/g, "/")}/my-title$`));
 });
 
 test("Cancel on any question, or on the last check, saves nothing", () => {
@@ -145,11 +145,11 @@ test("Cancel on any question, or on the last check, saves nothing", () => {
   assert.equal(run({ buttons: ["button2"] }).saved.length, 0);
 });
 
-test("blogs without year folders, new blogs and missing templates", () => {
+test("posts go straight into the blog's folder; missing templates", () => {
   const ideas = run({ choose: "Idea Feed" });
   assert.deepEqual(ideas.saved, [`blog-ideas/${today.day}-hello-world.md`]);
   const music = run({ choose: "Music Recs", settings: { defaultFrontMatter: { authors: "qmchugh" } } });
-  assert.deepEqual(music.saved, [`blog-music/${today.year}/${today.day}-hello-world.md`], "new blog: year folders; no template: defaults");
+  assert.deepEqual(music.saved, [`blog-music/${today.day}-hello-world.md`], "no template: defaults");
   assert.match(music.files[music.saved[0]], /^---\nauthors: "qmchugh"\ntitle: ""\ntags: \[\]\ndraft: false\ndate: /);
   const strict = run({ choose: "Music Recs", settings: { whenNoTemplate: "stop" } });
   assert.equal(strict.saved.length, 0);
@@ -157,6 +157,9 @@ test("blogs without year folders, new blogs and missing templates", () => {
 });
 
 test("other template names, no template, a {content} body, other fields", () => {
+  const pattern = run({ settings: { fileName: "{year}/{year}-{month}-{day}-{slug}.mdx" } });
+  assert.deepEqual(pattern.saved, [`blog-micro/${today.year}/${today.day}-hello-world.mdx`], "a file name pattern with a folder");
+  assert.match(pattern.opened[0], new RegExp(`/blog-micro/${today.day.replace(/-/g, "/")}/${today.year}/hello-world$`), "its address includes the folder");
   const named = run({ files: { "templates/post.md": "---\nlayout: x\n---\nIntro\n\n{content}\n\n<!-- end -->\n" }, settings: { templateFile: "/templates/post.md", fields: { title: "title", tags: "", date: "created", draft: "" }, dateFormat: "day" } });
   const file = named.files[named.saved[0]];
   assert.match(file, /^---\nlayout: x\ntitle: ""\ncreated: \d{4}-\d\d-\d\d\n---\n\nIntro\n\nHello world\n\n<!-- end -->\n$/);
@@ -233,7 +236,7 @@ test("a kept post that was saved after all isn't posted twice", () => {
 });
 
 test("a second post with the same name asks first", () => {
-  const filePath = `blog-micro/${today.year}/${today.day}-hello-world.md`;
+  const filePath = `blog-micro/${today.day}-hello-world.md`;
   const declined = run({ files: { [filePath]: "x" }, buttons: ["button1", "button2"] });
   assert.equal(declined.saved.length, 0);
   const again = run({ files: { [filePath]: "x" } });
