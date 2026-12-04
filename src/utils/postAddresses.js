@@ -8,8 +8,9 @@
  * post into another folder (like a year folder) doesn't change its address.
  * A post's own "slug" front matter still wins.
  *
- * Renaming a post's file does change its address; the "Check moved posts"
- * step (scripts/check-moved-posts.js) catches that in pull requests.
+ * Renaming a post's file, or moving it to another blog, does change its
+ * address: keep the old one with "slug:" in its front matter, or add the
+ * old address to src/utils/redirects.js.
  *
  * Used in docusaurus.config.js:
  * - processBlogPosts (each blog) sets the addresses, and stops the build

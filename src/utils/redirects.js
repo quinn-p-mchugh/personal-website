@@ -1,8 +1,8 @@
 /**
  * Old addresses of pages that moved, so links to them keep working.
- * Used by @docusaurus/plugin-client-redirects in docusaurus.config.js, and
- * by scripts/check-moved-posts.js, which accepts a moved post when its old
- * address is listed here.
+ * Used by @docusaurus/plugin-client-redirects in docusaurus.config.js. Add
+ * a line here when you rename a published post's file or move it to
+ * another blog, so links to its old address keep working.
  *
  * Each entry: { from: the old address, to: the new one }, both after the
  * site's address, starting with "/". Blog posts' dated addresses don't need

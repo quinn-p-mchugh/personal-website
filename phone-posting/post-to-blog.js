@@ -73,9 +73,8 @@ const SETTINGS = {
    * The new file's name inside the blog's folder. Placeholders: {year},
    * {month}, {day}, {hour}, {minute}, {slug}. May include folders, like
    * "{year}-{month}-{day}-{slug}/index.md". Use .mdx for MDX files.
-   * Folders are part of the post's address on the site, so posts go
-   * straight into the blog's folder by default (move them into year
-   * folders later only with a slug; see README.md, "Archiving").
+   * On sites using Docusaurus's own dated addresses, folders are part of
+   * a post's address, so posts go straight into the blog's folder.
    * Docs: https://docusaurus.io/docs/blog#adding-posts
    */
   fileName: "{year}-{month}-{day}-{slug}.md",
