@@ -247,8 +247,8 @@ const config = {
     v4: { removeLegacyPostBuildHeadAttribute: true },
   },
 
-  // GitHub pages deployment config.
-  // If you aren't using GitHub pages, you don't need these.
+  // The GitHub account and repository, used by "docusaurus deploy" (GitHub
+  // Pages). The site is published by Vercel instead, so these are unused.
   organizationName: "quinn-p-mchugh", // Usually your GitHub org/user name.
   projectName: "personal-website", // Usually your repo name.
 

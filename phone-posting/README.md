@@ -27,7 +27,7 @@ site is in `SETTINGS` at the top of the script.
 6. Shows the post and asks **Post this?** Nothing is saved before you tap
    **Post**.
 7. Saves it, for example as
-   `blog-micro/2026/2026-12-03-first-words-of-the-post.md`, and offers to
+   `blog-micro/2026-12-03-first-words-of-the-post.md`, and offers to
    open it.
 
 ### When the connection or a service is down
@@ -122,7 +122,7 @@ All in `SETTINGS` at the top of the script; each is explained there.
 | `siteUrl`, `blogListUrl` | this site | Links to posts, and where the site lists its blogs. A blank `blogListUrl` uses only `blogs`. |
 | `blogs` | none | The blogs to offer when there's no blog list: `[{ label: "Blog", folder: "blog", route: "blog" }]`. |
 | `presetBlog` | ask | Always post to this blog. |
-| `fileName`, `yearFolders`, `slugWords` | `{year}-{month}-{day}-{slug}.md`, `auto`, 6 | How files are named and where they go. Use `.mdx` or `{year}-{month}-{day}-{slug}/index.md` if your site does. |
+| `fileName`, `slugWords` | `{year}-{month}-{day}-{slug}.md`, 6 | How files are named, inside the blog's folder. Use `.mdx` or `{year}-{month}-{day}-{slug}/index.md` if your site does. |
 | `templateFile`, `whenNoTemplate`, `defaultFrontMatter` | `_template.md`, `default`, none | Which template to read (in the blog's folder, or from the repository's top with a leading `/`), and what to do without one. |
 | `fields`, `dateFormat`, `timestampFields` | `title`, `tags`, `date`, `draft`; `local`; `created`, `modified` | Which front matter fields are filled in, and how the date is written. Set a field to `""` to leave it alone. |
 | `askTitle`, `askTags`, `askDraft`, `confirmBeforePosting` | on, on, off, on | Which questions are asked. |

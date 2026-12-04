@@ -3,7 +3,7 @@
 #   - accessibility: at a desktop and a phone screen size, checked with
 #     axe-core (Deque's accessibility checker) against the WCAG 2.0, 2.1 and
 #     2.2 A and AA rules it can test. Pull requests and pushes check one
-#     page of each kind plus the pages they change (a couple of minutes);
+#     page of each kind plus up to 10 pages they change (a few minutes);
 #     every page is checked once a week, and with the "Run workflow" button
 #     (tests/browser/pagesToCheck.js);
 #   - the homepage's "Book a call" button.

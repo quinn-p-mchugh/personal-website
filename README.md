@@ -1,41 +1,33 @@
-# Website
+# quinnmchugh.net
 
-This website is built using [Docusaurus 2](https://docusaurus.io/), a modern static website generator.
+My personal website, built with [Docusaurus 3](https://docusaurus.io/) and
+published by [Vercel](https://vercel.com/) whenever `main` changes.
 
-### Installation
+## Working on it
 
-```
-$ yarn
-```
+Needs [Node.js](https://nodejs.org/) 20 or newer.
 
-### Local Development
+| Command | What it does |
+|---|---|
+| `npm ci` | Installs the packages, as listed in `package-lock.json`. |
+| `npm start` | Runs the site at http://localhost:3000, updating as you edit. |
+| `npm run build` | Builds the site into `build/`. |
+| `npm run serve` | Serves the built site, to check it before publishing. |
+| `npm test` | Runs the cross-posting plugin's tests and the unit tests (`tests/unit/`). |
+| `npm run test:site` | Checks the built site in a browser: accessibility and the "Book a call" button (`tests/browser/`; first run `npx playwright install chromium`). |
 
-```
-$ yarn start
-```
+## Where things are
 
-This command starts a local development server and opens up a browser window. Most changes are reflected live without having to restart the server.
-
-### Build
-
-```
-$ yarn build
-```
-
-This command generates static content into the `build` directory and can be served using any static contents hosting service.
-
-### Deployment
-
-Using SSH:
-
-```
-$ USE_SSH=true yarn deploy
-```
-
-Not using SSH:
-
-```
-$ GIT_USER=<Your GitHub username> yarn deploy
-```
-
-If you are using GitHub pages for hosting, this command is a convenient way to build the website and push to the `gh-pages` branch.
+- **Blogs:** `blog/`, `blog-micro/`, `blog-ideas/`, `blog-resources/`,
+  `blog-highlights/` and `blog-music/`. Posts are named
+  `YYYY-MM-DD-slug.md` (each blog's `_template.md` is the starting point),
+  and their address is the blog's address plus the slug, with no date
+  (`src/utils/postAddresses.js`). Old addresses redirect
+  (`src/utils/redirects.js`).
+- **Docs and projects:** `docs/` and `docs-projects/`.
+- **Cross-posting** to Mastodon and Bluesky:
+  `plugins/docusaurus-plugin-crosspost/` (see its README) and the
+  "Cross-post to Mastodon and Bluesky" workflow.
+- **Posting from an Android phone:** `phone-posting/` (see its README).
+- **Checks on every pull request:** `.github/workflows/` (site, links,
+  writing, cross-posting code).
