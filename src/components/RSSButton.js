@@ -12,7 +12,7 @@ export default function RSSButton() {
 
   return (
     <a href={rssUrl} className="rss-button">
-      RSS<span className="sr-only"> feed</span>
+      Subscribe (RSS)
     </a>
   );
 }
