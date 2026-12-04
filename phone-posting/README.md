@@ -6,7 +6,10 @@ A home screen button that posts to any of my blogs. It runs
 
 ## What it does
 
-1. Asks which blog (Microblog, Resources, Highlights, Ideas or Blog).
+1. Asks which blog. The list comes from the site itself (`/blogs.json`,
+   made by `src/plugins/blogList.js` at each build), so a blog added to
+   `docusaurus.config.js` shows up here after the next deploy, with nothing
+   to change on the phone.
 2. Asks for the post's text. Text you shared to it from another app is
    already filled in, so you can check or edit it.
 3. Asks for a title and tags. Both are optional: leave them blank for an
@@ -87,10 +90,11 @@ Make a copy of the shortcut for each blog you post to often, and in each
 copy change the line near the top:
 
 ```js
-const PRESET_BLOG = "Microblog";
+const PRESET_BLOG = "Micro Blog";
 ```
 
-That button then skips the "which blog?" question.
+That button then skips the "which blog?" question. Use the blog's name as
+the menu shows it, or its folder (like `"blog-micro"`), in any letter case.
 
 ## Using it
 
@@ -125,6 +129,7 @@ unless it says "Posted".
 | GitHub was busy with another change | Another change was being saved at that moment. Try again. |
 | … names … are all taken today | Five posts with that name already exist today. Add a title, which names the file. |
 | PRESET_BLOG is "…" | Fix the name at the top of the script to one of the listed blogs. |
+| …/blogs.json answered … / lists no blogs | The site's list of blogs couldn't be read. Check the site is up and deployed from a version with `src/plugins/blogList.js`. |
 
 If `Post` doesn't appear in the share menu, open the shortcut's script,
 delete the word `"sharedText"` in `variableOrEmpty("sharedText")`, and insert
@@ -133,9 +138,10 @@ the shortcut uses it.
 
 ## Changing it
 
-- **A new blog:** add it to `BLOGS` in `post-to-blog.js`, with its folder,
-  its address on the site (`routeBasePath` in `docusaurus.config.js`) and
-  whether posts go in year folders. Its folder needs a `_template.md`.
+- **A new blog:** nothing to change here. Give its folder a `_template.md`
+  and deploy the site. Its menu name is its `blogTitle` without
+  "Quinn McHugh's ". Posts go in a folder per year (like `2026/`) unless
+  the blog already keeps dated posts directly in its folder, as Ideas does.
 - **Other settings** are at the top of `post-to-blog.js`: the repository,
   branch, site address and how many words name the file.
 - After changing the script, paste the new version into the app again

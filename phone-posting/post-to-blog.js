@@ -2,9 +2,10 @@
  * Post to my blogs from my Android phone.
  *
  * This is the script of a "Scripting Shortcut" in the HTTP Shortcuts app
- * (https://http-shortcuts.rmy.ch). It asks which blog, the post's text, an
- * optional title and optional tags, then saves the post as a Markdown file
- * in this GitHub repository through GitHub's API. The front matter comes
+ * (https://http-shortcuts.rmy.ch). It asks which blog (from the list the
+ * site publishes at /blogs.json, so new blogs appear by themselves), the
+ * post's text, an optional title and optional tags, then saves the post
+ * as a Markdown file in this GitHub repository through GitHub's API. The front matter comes
  * from the blog's own _template.md in the repository, read each time, so
  * changing a template there changes posts made from the phone too.
  * Saving to the main branch starts everything else: Vercel builds the
@@ -34,8 +35,9 @@
 // ---- Settings -------------------------------------------------------------
 
 /**
- * The blog this shortcut always posts to, like "Microblog", or "" to ask
- * each time. For one home screen button per blog, make a copy of the
+ * The blog this shortcut always posts to, or "" to ask each time. Use the
+ * blog's name as the menu shows it (like "Micro Blog") or its folder (like
+ * "blog-micro"). For one home screen button per blog, make a copy of the
  * shortcut for each and set this in each copy.
  */
 const PRESET_BLOG = "";
@@ -56,20 +58,11 @@ const BRANCH = "main";
 const SITE_URL = "https://quinnmchugh.net";
 
 /**
- * The blogs, by the name shown when choosing one:
- *   folder: the blog's folder in the repository;
- *   route: the blog's address on the site (routeBasePath in
- *     docusaurus.config.js);
- *   yearFolders: whether posts go in a folder per year (like 2026/).
- * Each blog's folder must have a _template.md.
+ * The list of blogs the site publishes (see src/plugins/blogList.js), so a
+ * blog added to the site shows up here by itself after the next deploy.
+ * Each blog's folder needs a _template.md.
  */
-const BLOGS = {
-  Microblog: { folder: "blog-micro", route: "blog-micro", yearFolders: true },
-  Resources: { folder: "blog-resources", route: "resources", yearFolders: true },
-  Highlights: { folder: "blog-highlights", route: "highlights", yearFolders: true },
-  Ideas: { folder: "blog-ideas", route: "ideas", yearFolders: false },
-  Blog: { folder: "blog", route: "blog", yearFolders: true },
-};
+const BLOG_LIST_URL = `${SITE_URL}/blogs.json`;
 
 /** The template file in each blog's folder. */
 const TEMPLATE_FILE = "_template.md";
@@ -354,6 +347,76 @@ function createFile(path, content, message, token) {
 }
 
 /**
+ * Reads the site's list of blogs.
+ *
+ * Returns:
+ *     The blogs: [{ id, folder, route, title, label }], in the site's
+ *     order.
+ *
+ * Raises:
+ *     Error: If the list can't be read, with a plain explanation.
+ */
+function loadBlogs() {
+  const result = sendHttpRequest(BLOG_LIST_URL, { charset: "UTF-8" });
+  if (result.status === "networkError") throw new Error(`Couldn't reach ${BLOG_LIST_URL}. Check your connection and try again.`);
+  if (result.status !== "success") throw new Error(`${BLOG_LIST_URL} answered ${result.response.statusCode}. Is the site deployed?`);
+  let blogs;
+  try {
+    blogs = JSON.parse(String(result.response.body)).blogs;
+  } catch (error) {
+    throw new Error(`${BLOG_LIST_URL} isn't a list of blogs.`);
+  }
+  const valid = Array.isArray(blogs) ? blogs.filter((blog) => blog && blog.folder && blog.label) : [];
+  if (!valid.length) throw new Error(`${BLOG_LIST_URL} lists no blogs.`);
+  return valid;
+}
+
+/**
+ * Finds a blog by its menu name, id or folder, in any letter case.
+ *
+ * Args:
+ *     blogs: From loadBlogs.
+ *     name: The name to look for.
+ *
+ * Returns:
+ *     The blog, or undefined.
+ */
+function findBlog(blogs, name) {
+  const wanted = name.trim().toLowerCase();
+  return blogs.find((blog) => [blog.label, blog.id, blog.folder].some((value) => String(value || "").toLowerCase() === wanted));
+}
+
+/**
+ * Tells whether a blog keeps its posts in a folder per year (like
+ * blog-micro/2026/), by looking at what's in its folder: year folders mean
+ * yes, dated posts at the top mean no, and an empty new blog gets year
+ * folders, like most of the blogs.
+ *
+ * Args:
+ *     folder: The blog's folder.
+ *     token: The GitHub token.
+ *
+ * Returns:
+ *     true for year folders.
+ */
+function usesYearFolders(folder, token) {
+  const result = sendHttpRequest(`https://api.github.com/repos/${REPOSITORY}/contents/${encodeURI(folder)}?ref=${BRANCH}`, {
+    headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${token}`, "X-GitHub-Api-Version": "2022-11-28" },
+  });
+  if (result.status !== "success") return true;
+  let entries;
+  try {
+    entries = JSON.parse(String(result.response.body));
+  } catch (error) {
+    return true;
+  }
+  if (!Array.isArray(entries)) return true;
+  if (entries.some((entry) => entry.type === "dir" && /^\d{4}$/.test(entry.name))) return true;
+  if (entries.some((entry) => entry.type === "file" && /^\d{4}-\d{2}-\d{2}-.+\.mdx?$/.test(entry.name))) return false;
+  return true;
+}
+
+/**
  * Tells whether GitHub refused a new file because one with that name
  * exists. GitHub answers 422 and asks for the existing file's "sha" then;
  * a 422 for any other reason isn't a taken name.
@@ -468,12 +531,24 @@ if (!token) stop("Set the githubToken variable first (see README.md).");
 const sharedText = variableOrEmpty("sharedText");
 if (sharedText) setVariable("sharedText", "");
 
-// 1. Which blog.
-let blogName = PRESET_BLOG;
-if (blogName && !BLOGS[blogName]) stop(`PRESET_BLOG is "${blogName}", which isn't one of: ${Object.keys(BLOGS).join(", ")}.`);
-if (!blogName) blogName = showSelection(Object.keys(BLOGS), "Post to which blog?");
-if (!blogName || !BLOGS[blogName]) abort(); // dismissed
-const blog = BLOGS[blogName];
+// 1. Which blog, from the site's list.
+let blogs;
+try {
+  blogs = loadBlogs();
+} catch (error) {
+  stop(error.message);
+}
+let blog;
+if (PRESET_BLOG) {
+  blog = findBlog(blogs, PRESET_BLOG);
+  if (!blog) stop(`PRESET_BLOG is "${PRESET_BLOG}", which isn't one of: ${blogs.map((item) => item.label).join(", ")}.`);
+} else {
+  const chosen = showSelection(blogs.map((item) => item.label), "Post to which blog?");
+  if (!chosen) abort(); // dismissed
+  blog = findBlog(blogs, chosen);
+  if (!blog) abort();
+}
+const blogName = blog.label;
 
 // 2. The text: shared text to check or edit, or typed now.
 const text = ask("What's the post?", sharedText, true);
@@ -493,7 +568,8 @@ try {
 } catch (error) {
   stop(`${blog.folder}/${TEMPLATE_FILE} can't be used: ${error.message}.`);
 }
-const folder = blog.yearFolders ? `${blog.folder}/${year}` : blog.folder;
+const yearFolders = usesYearFolders(blog.folder, token);
+const folder = yearFolders ? `${blog.folder}/${year}` : blog.folder;
 const baseSlug = slugFrom(title || text);
 const pathFor = (slug) => `${folder}/${year}-${month}-${day}-${slug}.md`;
 
@@ -533,8 +609,9 @@ if (isNameTaken(result)) stop(`The names "${baseSlug}" to "${slug}" are all take
 if (result.status !== "success") stop(failureMessage(result, true));
 
 // 7. Done. The page appears once the site has rebuilt, in a few minutes.
-const yearPart = blog.yearFolders ? `/${year}` : "";
-const postUrl = `${SITE_URL}/${blog.route}/${year}/${month}/${day}${yearPart}/${slug}`;
+const yearPart = yearFolders ? `/${year}` : "";
+const routePart = blog.route ? `/${blog.route}` : "";
+const postUrl = `${SITE_URL}${routePart}/${year}/${month}/${day}${yearPart}/${slug}`;
 const done = showDialog(`Posted to ${blogName}. It will be on the site in a few minutes, and on Mastodon and Bluesky after that.`, "Posted", {
   buttons: ["Open post", "Done"],
 });
