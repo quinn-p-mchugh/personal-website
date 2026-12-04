@@ -27,6 +27,10 @@
  * browser or Node.js features.
  */
 
+// Everything is inside this function so its names can't clash with the
+// app's own (it already has functions like confirm() and prompt()).
+(function postToBlog() {
+
 // ---- Settings -------------------------------------------------------------
 
 /**
@@ -506,8 +510,8 @@ const summary = [
   "",
   dialogText(preview(text, 280)),
 ].join("<br>");
-const confirm = showDialog(summary, "Post this?", { buttons: ["Post", "Cancel"] });
-if (confirm.result !== "button1") abort();
+const postThis = showDialog(summary, "Post this?", { buttons: ["Post", "Cancel"] });
+if (postThis.result !== "button1") abort();
 
 // 6. Save it. If that name is taken today, ask, then use name-2, name-3...
 let slug = baseSlug;
@@ -535,3 +539,5 @@ const done = showDialog(`Posted to ${blogName}. It will be on the site in a few 
   buttons: ["Open post", "Done"],
 });
 if (done.result === "button1") openUrl(postUrl);
+
+})();
