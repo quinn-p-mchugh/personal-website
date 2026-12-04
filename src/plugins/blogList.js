@@ -10,7 +10,8 @@
  *     "baseUrl": "/",
  *     "blogs": [
  *       { "id": "blog-music", "folder": "blog-music", "route": "music",
- *         "title": "Quinn McHugh's Music Recs", "label": "Music Recs" }, ...
+ *         "title": "Quinn McHugh's Music Recs", "label": "Music Recs",
+ *         "addresses": "dateless" }, ...
  *     ]
  *   }
  *   - folder: the blog's folder in the repository, from the site's folder;
@@ -18,7 +19,11 @@
  *   - title: its title (blogTitle);
  *   - label: a short name for menus: the title without the words every
  *     blog's title starts with (like "Quinn McHugh's "), unless set in
- *     this plugin's "labels" option.
+ *     this plugin's "labels" option;
+ *   - addresses: "dateless" when its posts are at the blog's address plus
+ *     the file name without its date (see src/utils/postAddresses.js),
+ *     else "dated" (Docusaurus's own /YYYY/MM/DD/ addresses). A blog
+ *     without posts yet counts as "dateless" when the others are.
  *
  * Options (all optional), in docusaurus.config.js:
  *   ["./src/plugins/blogList", { fileName: "blogs.json",
@@ -53,6 +58,23 @@ function sharedStart(titles) {
   }
   const lastSpace = start.lastIndexOf(" ");
   return lastSpace === -1 ? "" : start.slice(0, lastSpace + 1);
+}
+
+/**
+ * Tells how a blog's posts are addressed, from the posts Docusaurus loaded.
+ *
+ * Args:
+ *     content: The blog plugin's loaded content ({ blogPosts }).
+ *     route: The blog's address, without slashes at either end.
+ *
+ * Returns:
+ *     "dateless", "dated", or null when the blog has no posts.
+ */
+function addressStyle(content, route) {
+  const posts = (content && content.blogPosts) || [];
+  if (!posts.length) return null;
+  const dated = posts.some(({ metadata }) => /\/\d{4}\/\d{2}\/\d{2}\//.test(metadata.permalink.slice(route.length)) && !metadata.frontMatter.slug);
+  return dated ? "dated" : "dateless";
 }
 
 /**
@@ -95,13 +117,17 @@ module.exports = function blogListPlugin(context, options = {}) {
   return {
     name: "blog-list",
     async postBuild({ plugins, outDir }) {
-      const blogOptions = plugins.filter((plugin) => plugin.name === BLOG_PLUGIN && plugin.options).map((plugin) => plugin.options);
-      const prefix = sharedStart(blogOptions.map((blog) => blog.blogTitle || blog.id));
-      const list = {
-        siteUrl: context.siteConfig?.url || "",
-        baseUrl: context.siteConfig?.baseUrl || "/",
-        blogs: blogOptions.map((blog) => describeBlog(blog, context.siteDir, prefix, options.labels)),
-      };
+      const blogPlugins = plugins.filter((plugin) => plugin.name === BLOG_PLUGIN && plugin.options);
+      const prefix = sharedStart(blogPlugins.map((plugin) => plugin.options.blogTitle || plugin.options.id));
+      const blogs = blogPlugins.map((plugin) => {
+        const blog = describeBlog(plugin.options, context.siteDir, prefix, options.labels);
+        const base = `${(context.siteConfig?.baseUrl || "/").replace(/\/+$/, "")}/${blog.route}`.replace(/\/+$/, "");
+        return { ...blog, addresses: addressStyle(plugin.content, base) };
+      });
+      // A blog without posts yet: like the others, when they all agree.
+      const styles = new Set(blogs.map((blog) => blog.addresses).filter(Boolean));
+      for (const blog of blogs) if (!blog.addresses) blog.addresses = styles.size === 1 ? [...styles][0] : "dated";
+      const list = { siteUrl: context.siteConfig?.url || "", baseUrl: context.siteConfig?.baseUrl || "/", blogs };
       fs.writeFileSync(path.join(outDir, fileName), `${JSON.stringify(list, null, 2)}\n`);
     },
   };
@@ -109,3 +135,4 @@ module.exports = function blogListPlugin(context, options = {}) {
 
 module.exports.describeBlog = describeBlog;
 module.exports.sharedStart = sharedStart;
+module.exports.addressStyle = addressStyle;

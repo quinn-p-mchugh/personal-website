@@ -975,25 +975,32 @@ function getTemplate(blog, settings, branch, token, memory) {
 }
 
 /**
- * Works out a post's address on the site, the way Docusaurus does for
- * dated file names: /route/YYYY/MM/DD/folders/name.
+ * Works out a post's address on the site, the way the site makes it:
+ * "dateless" (the blog's address plus the file name without its date, as
+ * the blog list says) or Docusaurus's own dated addresses
+ * (/route/YYYY/MM/DD/folders/name).
  * Docs: https://docusaurus.io/docs/blog#blog-post-date
  *
  * Args:
  *     list: The blog list ({ siteUrl, baseUrl }).
- *     blog: The blog ({ route }).
+ *     blog: The blog ({ route, addresses }).
  *     relativePath: The file's path inside the blog's folder.
  *
  * Returns:
- *     The address, or the blog's address when the file name has no date or
+ *     The address; the blog's address when it can't be worked out; "" when
  *     the blog's address isn't known.
  */
 function postAddress(list, blog, relativePath) {
+  if (typeof blog.route !== "string") return "";
   const site = (list.siteUrl || SETTINGS.siteUrl).replace(/\/+$/, "");
   const base = `/${String(list.baseUrl || "/").replace(/^\/+|\/+$/g, "")}`.replace(/\/$/, "");
-  if (typeof blog.route !== "string") return "";
   const blogUrl = `${site}${base}${blog.route ? `/${blog.route}` : ""}`;
-  const match = /^(.*?)(\d{4})[-/](\d{2})[-/](\d{2})[-/]?(.*?)(?:\/index)?\.mdx?$/.exec(relativePath);
+  const withoutExtension = relativePath.replace(/(?:\/index)?\.mdx?$/i, "");
+  if (blog.addresses === "dateless") {
+    const name = withoutExtension.split("/").pop().replace(/^\d{4}-\d{1,2}-\d{1,2}[-_ ]?/, "");
+    return name ? `${blogUrl}/${name}` : blogUrl;
+  }
+  const match = /^(.*?)(\d{4})[-/](\d{2})[-/](\d{2})[-/]?(.*)$/.exec(withoutExtension);
   if (!match) return blogUrl;
   const [, folders, year, month, day, name] = match;
   return `${blogUrl}/${year}/${month}/${day}/${folders}${name}`.replace(/\/+$/, "");

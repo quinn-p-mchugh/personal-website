@@ -22,19 +22,27 @@ test("each blog is described", () => {
   assert.equal(blogList.describeBlog({ id: "x", path: "x" }, "/site", "", { x: "Custom" }).label, "Custom", "labels option wins");
 });
 
+test("a blog's address style comes from its posts", () => {
+  const posts = (...permalinks) => ({ blogPosts: permalinks.map((permalink) => ({ metadata: { permalink, frontMatter: {} } })) });
+  assert.equal(blogList.addressStyle(posts("/b/hello", "/b/x"), "/b"), "dateless");
+  assert.equal(blogList.addressStyle(posts("/b/hello", "/b/2025/01/02/x"), "/b"), "dated");
+  assert.equal(blogList.addressStyle({ blogPosts: [] }, "/b"), null);
+});
+
 test("postBuild writes the site's address and only the blogs", async () => {
   const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "blog-list-out-"));
   const plugin = blogList({ siteDir: "/site", siteConfig: { url: "https://example.org", baseUrl: "/docs/" } }, { fileName: "list.json" });
   await plugin.postBuild({
     outDir,
     plugins: [
-      { name: "docusaurus-plugin-content-blog", options: { id: "blog", path: "blog", routeBasePath: "blog", blogTitle: "Blog" } },
+      { name: "docusaurus-plugin-content-blog", options: { id: "blog", path: "blog", routeBasePath: "blog", blogTitle: "Blog" }, content: { blogPosts: [{ metadata: { permalink: "/docs/blog/hi", frontMatter: {} } }] } },
+      { name: "docusaurus-plugin-content-blog", options: { id: "new", path: "new", routeBasePath: "new", blogTitle: "New" }, content: { blogPosts: [] } },
       { name: "docusaurus-plugin-content-docs", options: { id: "docs", path: "docs" } },
     ],
   });
   const written = JSON.parse(fs.readFileSync(path.join(outDir, "list.json"), "utf8"));
   assert.equal(written.siteUrl, "https://example.org");
   assert.equal(written.baseUrl, "/docs/");
-  assert.deepEqual(written.blogs.map((blog) => blog.id), ["blog"]);
+  assert.deepEqual(written.blogs.map((blog) => [blog.id, blog.addresses]), [["blog", "dateless"], ["new", "dateless"]], "a blog without posts follows the others");
   fs.rmSync(outDir, { recursive: true, force: true });
 });

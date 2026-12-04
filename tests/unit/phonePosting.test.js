@@ -15,7 +15,7 @@ const BLOG_LIST = {
   siteUrl: "https://quinnmchugh.net",
   baseUrl: "/",
   blogs: [
-    { id: "blog-micro", folder: "blog-micro", route: "blog-micro", label: "Micro Blog" },
+    { id: "blog-micro", folder: "blog-micro", route: "blog-micro", label: "Micro Blog", addresses: "dateless" },
     { id: "blog-ideas", folder: "blog-ideas", route: "ideas", label: "Idea Feed" },
     { id: "blog-music", folder: "blog-music", route: "music", label: "Music Recs" },
   ],
@@ -137,7 +137,7 @@ test("posts to the chosen blog, from its template, after a last check", () => {
   assert.deepEqual(result.saved, [filePath]);
   const file = result.files[filePath];
   assert.match(file, /^---\ntitle: "My Title"\n#slug:\ntags: \["Food","Climate"\]\nauthors: qmchugh\nhide_table_of_contents: true\ndraft: false\ndate: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\n---\n\nHello \\\{world\\\} \\<3\n$/);
-  assert.match(result.opened[0], new RegExp(`/blog-micro/${today.day.replace(/-/g, "/")}/my-title$`));
+  assert.equal(result.opened[0], "https://quinnmchugh.net/blog-micro/my-title", "a dateless address");
 });
 
 test("Cancel on any question, or on the last check, saves nothing", () => {
@@ -159,7 +159,9 @@ test("posts go straight into the blog's folder; missing templates", () => {
 test("other template names, no template, a {content} body, other fields", () => {
   const pattern = run({ settings: { fileName: "{year}/{year}-{month}-{day}-{slug}.mdx" } });
   assert.deepEqual(pattern.saved, [`blog-micro/${today.year}/${today.day}-hello-world.mdx`], "a file name pattern with a folder");
-  assert.match(pattern.opened[0], new RegExp(`/blog-micro/${today.day.replace(/-/g, "/")}/${today.year}/hello-world$`), "its address includes the folder");
+  assert.equal(pattern.opened[0], "https://quinnmchugh.net/blog-micro/hello-world", "dateless: no folder in the address");
+  const dated = run({ choose: "Idea Feed", settings: { fileName: "{year}/{year}-{month}-{day}-{slug}.md" } });
+  assert.match(dated.opened[0], new RegExp(`/ideas/${today.day.replace(/-/g, "/")}/${today.year}/hello-world$`), "dated: Docusaurus's address, folder included");
   const named = run({ files: { "templates/post.md": "---\nlayout: x\n---\nIntro\n\n{content}\n\n<!-- end -->\n" }, settings: { templateFile: "/templates/post.md", fields: { title: "title", tags: "", date: "created", draft: "" }, dateFormat: "day" } });
   const file = named.files[named.saved[0]];
   assert.match(file, /^---\nlayout: x\ntitle: ""\ncreated: \d{4}-\d\d-\d\d\n---\n\nIntro\n\nHello world\n\n<!-- end -->\n$/);
