@@ -11,8 +11,8 @@ button,
   color: #fff;
   cursor: pointer;
   display: inline-block;
-  font-family: -apple-system, system-ui, "Segoe UI", Helvetica, Arial,
-    sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+  /* The page's font (Poppins), like the site's links and text. */
+  font-family: inherit;
   font-size: 14px;
   font-weight: 600;
   line-height: 20px;
