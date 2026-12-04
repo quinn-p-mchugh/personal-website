@@ -61,8 +61,8 @@ function run(options = {}) {
       dialogs.push({ title: "menu", message: items.join(" | ") });
       return options.choose === undefined ? items[0] : options.choose;
     },
-    prompt: (question, prefill) => {
-      dialogs.push({ title: "prompt", message: question, prefill });
+    prompt: (question, prefill, promptOptions) => {
+      dialogs.push({ title: "prompt", message: question, prefill, multiline: Boolean(promptOptions && promptOptions.multiline) });
       return answers.length ? answers.shift() : "";
     },
     showDialog: (message, title) => {
@@ -137,7 +137,17 @@ test("posts to the chosen blog, from its template, after a last check", () => {
   assert.deepEqual(result.saved, [filePath]);
   const file = result.files[filePath];
   assert.match(file, /^---\ntitle: "My Title"\n#slug:\ntags: \["Food","Climate"\]\nauthors: qmchugh\nhide_table_of_contents: true\ndraft: false\ndate: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\n---\n\nHello \\\{world\\\} \\<3\n$/);
-  assert.equal(result.opened[0], "https://quinnmchugh.net/blog-micro/my-title", "a dateless address");
+  assert.match(result.dialogs.at(-1).message, /at https:\/\/quinnmchugh\.net\/blog-micro\/my-title\./, "a dateless address");
+  assert.equal(result.opened[0], `https://github.com/quinn-p-mchugh/personal-website/edit/main/${filePath}`, "Edit on GitHub opens the file in GitHub's editor");
+});
+
+test("Return adds a line instead of moving on; lines are joined where one is wanted", () => {
+  const result = run({ answers: ["Line one\nLine two", "My\nTitle", "Food\nClimate, Art"] });
+  assert.ok(result.dialogs.filter((dialog) => dialog.title === "prompt").every((dialog) => dialog.multiline), "every answer box takes several lines");
+  const file = result.files[result.saved[0]];
+  assert.match(file, /title: "My Title"/);
+  assert.match(file, /tags: \["Food","Climate","Art"\]/);
+  assert.match(file, /\nLine one\nLine two\n$/);
 });
 
 test("Cancel on any question, or on the last check, saves nothing", () => {
@@ -159,9 +169,9 @@ test("posts go straight into the blog's folder; missing templates", () => {
 test("other template names, no template, a {content} body, other fields", () => {
   const pattern = run({ settings: { fileName: "{year}/{year}-{month}-{day}-{slug}.mdx" } });
   assert.deepEqual(pattern.saved, [`blog-micro/${today.year}/${today.day}-hello-world.mdx`], "a file name pattern with a folder");
-  assert.equal(pattern.opened[0], "https://quinnmchugh.net/blog-micro/hello-world", "dateless: no folder in the address");
+  assert.match(lastMessage(pattern), /at https:\/\/quinnmchugh\.net\/blog-micro\/hello-world\./, "dateless: no folder in the address");
   const dated = run({ choose: "Idea Feed", settings: { fileName: "{year}/{year}-{month}-{day}-{slug}.md" } });
-  assert.match(dated.opened[0], new RegExp(`/ideas/${today.day.replace(/-/g, "/")}/${today.year}/hello-world$`), "dated: Docusaurus's address, folder included");
+  assert.match(lastMessage(dated), new RegExp(`/ideas/${today.day.replace(/-/g, "/")}/${today.year}/hello-world\\.`), "dated: Docusaurus's address, folder included");
   const named = run({ files: { "templates/post.md": "---\nlayout: x\n---\nIntro\n\n{content}\n\n<!-- end -->\n" }, settings: { templateFile: "/templates/post.md", fields: { title: "title", tags: "", date: "created", draft: "" }, dateFormat: "day" } });
   const file = named.files[named.saved[0]];
   assert.match(file, /^---\nlayout: x\ntitle: ""\ncreated: \d{4}-\d\d-\d\d\n---\n\nIntro\n\nHello world\n\n<!-- end -->\n$/);
@@ -266,7 +276,8 @@ test("the branch: the repository's default when blank; pull requests", () => {
     },
   });
   assert.equal(pull.saved.length, 1);
-  assert.deepEqual(pull.opened, ["https://github.com/x/pull/1"]);
+  assert.match(lastMessage(pull), /pull request is open: https:\/\/github\.com\/x\/pull\/1/);
+  assert.match(pull.opened[0], /\/edit\/phone-post%2F/, "Edit opens the file on the pull request's branch");
 });
 
 test("a dry run saves nothing", () => {
