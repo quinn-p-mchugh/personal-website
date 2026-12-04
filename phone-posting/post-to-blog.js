@@ -6,9 +6,10 @@
  * optional title and optional tags, then saves the post as a Markdown file
  * in this GitHub repository through GitHub's API. The front matter comes
  * from the blog's own _template.md in the repository, read each time, so
- * changing a template there changes posts made from the phone too. Saving it to the main
- * branch starts everything else: Vercel builds the site, and the
- * cross-posting workflow sends the post to Mastodon and Bluesky.
+ * changing a template there changes posts made from the phone too.
+ * Saving to the main branch starts everything else: Vercel builds the
+ * site, and the cross-posting workflow sends the post to Mastodon and
+ * Bluesky. Nothing is saved until you tap "Post" on the last question.
  *
  * Setup: see README.md in this folder.
  * HTTP Shortcuts scripting docs: https://http-shortcuts.rmy.ch/scripting
@@ -18,7 +19,12 @@
  * Variables this script reads (set them in HTTP Shortcuts > Variables):
  *   githubToken  Your fine-grained GitHub token (see README.md). Required.
  *   sharedText   Text shared to this shortcut from another app. Optional:
- *                when it has text, the script uses it instead of asking.
+ *                when it has text, the script starts from it. The script
+ *                empties it after reading, so old shared text is never
+ *                posted by mistake.
+ *
+ * Written for the app's JavaScript engine: plain modern JavaScript, no
+ * browser or Node.js features.
  */
 
 // ---- Settings -------------------------------------------------------------
@@ -30,6 +36,12 @@
  */
 const PRESET_BLOG = "";
 
+/**
+ * true to try it out: the script shows the file it would save, and saves
+ * nothing. Set it back to false to post for real.
+ */
+const DRY_RUN = false;
+
 /** The GitHub repository the site is built from. */
 const REPOSITORY = "quinn-p-mchugh/personal-website";
 
@@ -38,9 +50,6 @@ const BRANCH = "main";
 
 /** The site's address, for the link shown after posting. */
 const SITE_URL = "https://quinnmchugh.net";
-
-/** The author, as named in content-authors.yml. */
-const AUTHOR = "qmchugh";
 
 /**
  * The blogs, by the name shown when choosing one:
@@ -63,6 +72,9 @@ const TEMPLATE_FILE = "_template.md";
 
 /** How many words of the title (or text) make the file name. */
 const SLUG_WORDS = 6;
+
+/** How many names to try (name, name-2, name-3...) when one is taken. */
+const MAX_NAME_ATTEMPTS = 5;
 
 // ---- Small helpers ----------------------------------------------------------
 
@@ -143,8 +155,8 @@ function localDate(now) {
  *     text has none (only emoji, say).
  */
 function slugFrom(text) {
-  const words = text
-    .normalize("NFKD")
+  const plain = typeof text.normalize === "function" ? text.normalize("NFKD") : text;
+  const words = plain
     .replace(/[̀-ͯ]/g, "") // accents: "é" becomes "e"
     .toLowerCase()
     .replace(/https?:\/\/\S+/g, " ") // web addresses make poor names
@@ -190,6 +202,25 @@ function yamlString(value) {
 }
 
 /**
+ * Makes a post's text safe for MDX, which Docusaurus uses to read posts:
+ * there, "{", "}" and "<" start code, and a line starting with "import" or
+ * "export" is code too, so a stray one would break the whole site's build.
+ * They are escaped so they show as typed.
+ * Docs: https://docusaurus.io/docs/markdown-features/react#markdown-and-jsx-interoperability
+ *
+ * Args:
+ *     text: The post's text.
+ *
+ * Returns:
+ *     The text, with those characters escaped.
+ */
+function mdxSafe(text) {
+  return text
+    .replace(/[{}<]/g, (character) => `\\${character}`)
+    .replace(/^(\s*)(import|export)\b/gm, (whole, space, word) => `${space}&#${word.charCodeAt(0)};${word.slice(1)}`);
+}
+
+/**
  * Splits a template into its front matter lines and the rest.
  *
  * Args:
@@ -202,7 +233,8 @@ function yamlString(value) {
  *     Error: If the template doesn't start with front matter.
  */
 function frontMatterLines(template) {
-  const match = /^---[ \t]*\n([\s\S]*?)\n?---[ \t]*(?:\n|$)/.exec(template.replace(/\r\n?/g, "\n"));
+  const clean = template.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+  const match = /^---[ \t]*\n([\s\S]*?)\n?---[ \t]*(?:\n|$)/.exec(clean);
   if (!match) throw new Error("it doesn't start with front matter (a block between --- lines)");
   return match[1] === "" ? [] : match[1].split("\n");
 }
@@ -234,7 +266,8 @@ function setField(lines, key, value, onlyIfPresent) {
  * Makes the post's file from its blog's template: the template's front
  * matter with this post's fields filled in, then the post's text. Fields
  * the template has but this script doesn't fill (like authors) are kept
- * as they are, and the template's own body, if any, is replaced.
+ * as they are, and the template's own body, if any, is replaced. The text
+ * is made safe for MDX (see mdxSafe).
  *
  * Args:
  *     template: The blog's _template.md.
@@ -254,7 +287,7 @@ function postFile(template, post) {
   setField(lines, "date", post.stamp);
   setField(lines, "created", post.stampWithOffset, true);
   setField(lines, "modified", post.stampWithOffset, true);
-  const body = post.text.replace(/\r\n?/g, "\n").trim();
+  const body = mdxSafe(post.text.replace(/\r\n?/g, "\n").trim());
   return ["---", ...lines, "---", "", body, ""].join("\n");
 }
 
@@ -317,6 +350,21 @@ function createFile(path, content, message, token) {
 }
 
 /**
+ * Tells whether GitHub refused a new file because one with that name
+ * exists. GitHub answers 422 and asks for the existing file's "sha" then;
+ * a 422 for any other reason isn't a taken name.
+ *
+ * Args:
+ *     result: sendHttpRequest's result from createFile.
+ *
+ * Returns:
+ *     true when the name is taken.
+ */
+function isNameTaken(result) {
+  return result.status === "httpError" && result.response.statusCode === 422 && String(result.response.body).includes("sha");
+}
+
+/**
  * Reads a blog's template from the repository.
  *
  * Args:
@@ -342,43 +390,98 @@ function readTemplate(folder, token) {
  *
  * Args:
  *     result: sendHttpRequest's result.
+ *     whileSaving: true when the request was saving the post.
  *
  * Returns:
  *     The explanation.
  */
-function failureMessage(result) {
-  if (result.status === "networkError") return `Couldn't reach GitHub. Check your connection and try again.\n\n${result.networkError || ""}`;
+function failureMessage(result, whileSaving) {
+  if (result.status === "networkError") {
+    // The file may have been saved even though the answer was lost, and
+    // trying again would then post it twice.
+    const check = whileSaving ? ` Before trying again, check GitHub (github.com/${REPOSITORY}/commits/${BRANCH}) in case it was saved.` : " Check your connection and try again.";
+    return `Couldn't reach GitHub.${check}\n\n${result.networkError || ""}`;
+  }
   const code = result.response.statusCode;
   if (code === 401) return "GitHub didn't accept the token. It may have expired: make a new one (see README.md) and paste it into the githubToken variable.";
   if (code === 403) return `The token can't write to ${REPOSITORY}. Check it has "Contents: Read and write" for that repository.`;
   if (code === 404) return `GitHub couldn't find the file or repository. Check the token covers ${REPOSITORY}, and that the blog's folder has a ${TEMPLATE_FILE}.`;
+  if (code === 409) return "GitHub was busy with another change to the site. Wait a moment and try again.";
   return `GitHub answered ${code}:\n\n${String(result.response.body).slice(0, 500)}`;
 }
 
 // ---- The steps ----------------------------------------------------------------
 
+/**
+ * Asks a question; cancelling stops the shortcut without posting.
+ *
+ * Args:
+ *     question: The question.
+ *     prefill: The answer to start from.
+ *     multiline: Whether the answer can have several lines.
+ *
+ * Returns:
+ *     The answer, trimmed ("" when left blank).
+ */
+function ask(question, prefill, multiline) {
+  const answer = prompt(question, prefill, multiline ? { multiline: true } : undefined);
+  if (answer === null || answer === undefined) abort(); // cancelled
+  return String(answer).trim();
+}
+
+/**
+ * Escapes text for a dialog, which shows basic HTML.
+ *
+ * Args:
+ *     text: Any text.
+ *
+ * Returns:
+ *     The text with &, < and > escaped, and line breaks as <br>.
+ */
+function dialogText(text) {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br>");
+}
+
+/**
+ * Shortens text for a preview.
+ *
+ * Args:
+ *     text: Any text.
+ *     length: The most characters to show.
+ *
+ * Returns:
+ *     The text, cut with "…" when longer.
+ */
+function preview(text, length) {
+  return text.length > length ? `${text.slice(0, length)}…` : text;
+}
+
 const token = variableOrEmpty("githubToken");
 if (!token) stop("Set the githubToken variable first (see README.md).");
+
+// Read shared text, then empty the variable, so it can't be posted again
+// by a later tap of the button.
+const sharedText = variableOrEmpty("sharedText");
+if (sharedText) setVariable("sharedText", "");
 
 // 1. Which blog.
 let blogName = PRESET_BLOG;
 if (blogName && !BLOGS[blogName]) stop(`PRESET_BLOG is "${blogName}", which isn't one of: ${Object.keys(BLOGS).join(", ")}.`);
 if (!blogName) blogName = showSelection(Object.keys(BLOGS), "Post to which blog?");
-if (!blogName) abort(); // dismissed
+if (!blogName || !BLOGS[blogName]) abort(); // dismissed
 const blog = BLOGS[blogName];
 
-// 2. The text: shared from another app, or typed now.
-let text = variableOrEmpty("sharedText");
-if (!text) text = (prompt("What's the post?", "", { multiline: true }) || "").trim();
-if (!text) abort();
+// 2. The text: shared text to check or edit, or typed now.
+const text = ask("What's the post?", sharedText, true);
+if (!text) stop("The post has no text.");
 
-// 3. Title and tags, both optional. Cancelling posts without them.
-const title = (prompt("Title (leave blank for none)", "") || "").trim();
-const tags = tagList(prompt("Tags, separated by commas (or leave blank)", "") || "");
+// 3. Title and tags: blank for none. Cancel stops without posting.
+const title = ask("Title (leave blank for none)", "", false);
+const tags = tagList(ask("Tags, separated by commas (or leave blank)", "", false));
 
 // 4. Fill in the blog's template from the repository.
 const templateResult = readTemplate(blog.folder, token);
-if (templateResult.status !== "success") stop(failureMessage(templateResult));
+if (templateResult.status !== "success") stop(failureMessage(templateResult, false));
 const { year, month, day, stamp, stampWithOffset } = localDate(new Date());
 let file;
 try {
@@ -386,24 +489,49 @@ try {
 } catch (error) {
   stop(`${blog.folder}/${TEMPLATE_FILE} can't be used: ${error.message}.`);
 }
-
-// 5. Save it. If a post with the same name exists that day, add -2, -3...
 const folder = blog.yearFolders ? `${blog.folder}/${year}` : blog.folder;
 const baseSlug = slugFrom(title || text);
+const pathFor = (slug) => `${folder}/${year}-${month}-${day}-${slug}.md`;
+
+if (DRY_RUN) {
+  showDialog(`<b>${dialogText(pathFor(baseSlug))}</b><br><br>${dialogText(file)}`, "Dry run: nothing saved");
+  abort();
+}
+
+// 5. Last check: this goes public and to Mastodon and Bluesky.
+const summary = [
+  `<b>${dialogText(blogName)}</b>`,
+  title ? `Title: ${dialogText(title)}` : "No title",
+  tags.length ? `Tags: ${dialogText(tags.join(", "))}` : "No tags",
+  "",
+  dialogText(preview(text, 280)),
+].join("<br>");
+const confirm = showDialog(summary, "Post this?", { buttons: ["Post", "Cancel"] });
+if (confirm.result !== "button1") abort();
+
+// 6. Save it. If that name is taken today, ask, then use name-2, name-3...
 let slug = baseSlug;
 let result;
-for (let attempt = 1; attempt <= 5; attempt += 1) {
+for (let attempt = 1; attempt <= MAX_NAME_ATTEMPTS; attempt += 1) {
   slug = attempt === 1 ? baseSlug : `${baseSlug}-${attempt}`;
-  const path = `${folder}/${year}-${month}-${day}-${slug}.md`;
-  result = createFile(path, file, `Post "${slug}" to ${blogName} from my phone`, token);
-  if (!(result.status === "httpError" && result.response.statusCode === 422)) break;
+  result = createFile(pathFor(slug), file, `Post "${slug}" to ${blogName} from my phone`, token);
+  if (!isNameTaken(result)) break;
+  if (attempt === 1) {
+    // Often a second tap of the same post; posting it twice would also
+    // send it to Mastodon and Bluesky twice.
+    const again = showDialog(`A ${blogName} post named "${baseSlug}" was already saved today. Is this a different post?`, "Already posted?", {
+      buttons: ["Post anyway", "Cancel"],
+    });
+    if (again.result !== "button1") abort();
+  }
 }
-if (result.status !== "success") stop(failureMessage(result));
+if (isNameTaken(result)) stop(`The names "${baseSlug}" to "${slug}" are all taken today. Add a title to name it differently.`);
+if (result.status !== "success") stop(failureMessage(result, true));
 
-// 6. Done. The page appears once the site has rebuilt, in a few minutes.
+// 7. Done. The page appears once the site has rebuilt, in a few minutes.
 const yearPart = blog.yearFolders ? `/${year}` : "";
 const postUrl = `${SITE_URL}/${blog.route}/${year}/${month}/${day}${yearPart}/${slug}`;
-const choice = showDialog(`Posted to ${blogName}. It will be on the site in a few minutes, and on Mastodon and Bluesky after that.`, "Posted", {
+const done = showDialog(`Posted to ${blogName}. It will be on the site in a few minutes, and on Mastodon and Bluesky after that.`, "Posted", {
   buttons: ["Open post", "Done"],
 });
-if (choice.result === "button1") openUrl(postUrl);
+if (done.result === "button1") openUrl(postUrl);
