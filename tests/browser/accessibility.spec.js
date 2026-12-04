@@ -1,6 +1,8 @@
-// Accessibility check for every page of the site.
+// Accessibility check of the site's pages.
 //
-// For each page in build/sitemap.xml, and at each screen size in
+// For each page to check (see pagesToCheck.js: one of each kind plus the
+// changed ones, or every page in build/sitemap.xml with CHECK_PAGES=all),
+// and at each screen size in
 // playwright.config.js, this opens the page and runs axe-core
 // (https://github.com/dequelabs/axe-core), which tests it against the WCAG
 // 2.0, 2.1 and 2.2 level A and AA rules that can be checked automatically.
@@ -15,12 +17,11 @@
 //
 // axe for Playwright docs: https://github.com/dequelabs/axe-core-npm/blob/develop/packages/playwright/README.md
 
-const fs = require("node:fs");
-const path = require("node:path");
 const { test, expect } = require("@playwright/test");
 const { AxeBuilder } = require("@axe-core/playwright");
 
 const { blockOutsideRequests } = require("./helpers");
+const { pagesToCheck } = require("./pagesToCheck");
 
 // The WCAG rule sets to check: levels A and AA of WCAG 2.0, 2.1 and 2.2.
 // Docs: https://github.com/dequelabs/axe-core/blob/develop/doc/API.md#axe-core-tags
@@ -38,19 +39,6 @@ const KNOWN_ISSUES = [
       "shortcut. It comes from Algolia's DocSearch package, not this site.",
   },
 ];
-
-// Every page of the built site, read from its sitemap, as paths like "/now".
-function pagesFromSitemap() {
-  const sitemapPath = path.join(__dirname, "..", "..", "build", "sitemap.xml");
-  if (!fs.existsSync(sitemapPath)) {
-    throw new Error(
-      "build/sitemap.xml not found. Build the site first with: npm run build",
-    );
-  }
-  const xml = fs.readFileSync(sitemapPath, "utf8");
-  const urls = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  return urls.map((url) => new URL(url).pathname);
-}
 
 // True if the element's opening tag has the given class.
 function hasClass(html, className) {
@@ -88,7 +76,7 @@ function describe(problems) {
     .join("\n\n");
 }
 
-for (const pagePath of pagesFromSitemap()) {
+for (const pagePath of pagesToCheck()) {
   test(`${pagePath} has no accessibility problems`, async ({ page, baseURL }) => {
     await blockOutsideRequests(page, baseURL);
     await page.goto(pagePath);
