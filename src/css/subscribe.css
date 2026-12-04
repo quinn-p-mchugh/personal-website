@@ -75,7 +75,7 @@
 /* Filled and hovered buttons: the theme colour with text that contrasts
    with it, white in light mode and near-black in dark mode, where the theme
    colour is a light green (both over 5:1, WCAG 1.4.3). Set here because the
-   site's link and <button> styles (button.css) would otherwise mix in. */
+   site's link colours would otherwise mix in. */
 .subscribe-card {
   --subscribe-on-primary: #fff;
 }
@@ -94,7 +94,6 @@
 .subscribe-card__actions .button:active {
   background-color: var(--ifm-color-primary-darker);
   border-color: var(--ifm-color-primary-darker);
-  box-shadow: none;
   color: var(--subscribe-on-primary);
 }
 
@@ -102,8 +101,8 @@
 .subscribe-card__copy {
   padding: 0 0.5rem;
   border: none;
-  box-shadow: none;
   background: none;
+  cursor: pointer;
   color: var(--ifm-color-primary-darkest);
   font-size: 0.875rem;
   font-weight: 700;
@@ -111,11 +110,7 @@
   text-underline-offset: 3px;
 }
 
-.subscribe-card__copy:hover,
-.subscribe-card__copy:active {
-  background: none;
-  box-shadow: none;
-  color: var(--ifm-color-primary-darkest);
+.subscribe-card__copy:hover {
   text-decoration-thickness: 2px;
 }
 
