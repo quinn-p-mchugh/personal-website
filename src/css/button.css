@@ -105,8 +105,32 @@ button:active {
 
 .subscribe-feed__status {
   flex-basis: 100%;
-  min-height: 1.5em;
   font-size: 0.9rem;
+}
+
+/* Underline the link in the intro, so it stands out from the text by more
+   than colour (WCAG 1.4.1). */
+.subscribe-intro a {
+  text-decoration: underline;
+}
+
+/* The "Add to Feedly", "Add to NewsBlur" and "Share to an app" buttons. */
+.subscribe-feed__readers {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* The Share button is a <button>, so the green button rules at the top of
+   this file would mix into its hover and pressed looks. This gives it, and
+   the reader links beside it, one clear hover and pressed look. */
+.subscribe-feed__readers .button:hover,
+.subscribe-feed__readers .button:active {
+  background-color: var(--ifm-color-primary-darker);
+  border-color: var(--ifm-color-primary-darker);
+  box-shadow: none;
+  color: #fff;
 }
 
 /* The blog whose "Subscribe (RSS)" link led here (/subscribe#ideas). */
