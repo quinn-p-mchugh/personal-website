@@ -91,6 +91,10 @@ const crosspost = {
       appliesTo: { blogs: ["blog-highlights"] },
       templateFile: "highlights.md",
     },
+    {
+      appliesTo: { blogs: ["blog-music"] },
+      templateFile: "music.md",
+    },
   ],
 };
 
@@ -163,6 +167,11 @@ const contentConfig = {
       description:
         "This is my highlights blog. It collects passages worth remembering from what I read, watch, and listen to.",
     },
+    musicBlog: {
+      title: "Quinn McHugh's Music Recs",
+      description:
+        "This is my music blog. It's where I share songs, albums, and artists I've been enjoying and think you might too.",
+    },
   },
   docsConfig: { // Docs Plugin Documentation: https://docusaurus.io/docs/api/plugins/@docusaurus/plugin-content-docs
     projects: {
@@ -188,6 +197,7 @@ const config = {
       "/ideas": contentConfig.blogConfig.ideasBlog,
       "/resources": contentConfig.blogConfig.resourcesBlog,
       "/highlights": contentConfig.blogConfig.highlightsBlog,
+      "/music": contentConfig.blogConfig.musicBlog,
     },
   },
   url: "https://quinnmchugh.net",
@@ -426,6 +436,48 @@ const config = {
         authorsMapPath: contentConfig.blogConfig.authorsMapPath,
       },
     ],
+    [
+      "@docusaurus/plugin-content-blog",
+      {
+        /**
+         * Required for any multi-instance plugin
+         */
+        id: "blog-music",
+        /**
+         * URL route for the blog section of your site.
+         * *DO NOT* include a trailing slash.
+         */
+        routeBasePath: "music",
+        /**
+         * Path to data on filesystem relative to site dir.
+         */
+        path: "blog-music",
+        blogTitle: contentConfig.blogConfig.musicBlog.title,
+        blogDescription: contentConfig.blogConfig.musicBlog.description,
+        blogSidebarTitle:
+          "Music: songs, albums, and artists worth a listen",
+        blogSidebarCount: contentConfig.blogConfig.sidebarCount,
+        showReadingTime: false,
+        showLastUpdateAuthor: true,
+        showLastUpdateTime: true,
+        onInlineTags: contentConfig.onInlineTags,
+        onUntruncatedBlogPosts: contentConfig.blogConfig.onUntruncatedBlogPosts,
+        processBlogPosts: untitledPosts.labelUntitledPosts({ words: contentConfig.blogConfig.untitledLabelWords }),
+        feedOptions: {
+          title: contentConfig.blogConfig.musicBlog.title,
+          description: contentConfig.blogConfig.musicBlog.description,
+          type: contentConfig.blogConfig.feedType,
+          copyright: contentConfig.blogConfig.copyright,
+          limit: contentConfig.blogConfig.feedLimit,
+          createFeedItems: untitledPosts.createFeedItems,
+          xslt: true,
+        },
+        remarkPlugins: plugins.remarkPlugins,
+        rehypePlugins: plugins.rehypePlugins,
+        tags: contentConfig.tags,
+        authorsMapPath: contentConfig.blogConfig.authorsMapPath,
+      },
+    ],
   ],
 
   presets: [
@@ -562,6 +614,7 @@ const config = {
               { to: "/ideas", label: "Ideas" },
               { to: "/resources", label: "Resources" },
               { to: "/highlights", label: "Highlights" },
+              { to: "/music", label: "Music" },
             ],
           },
           {
