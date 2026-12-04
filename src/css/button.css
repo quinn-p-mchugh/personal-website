@@ -81,3 +81,44 @@ button:active {
     display: none;
   }
 }
+
+/* The subscribe page (src/pages/subscribe.js): each feed's address in a box
+   with a Copy button beside it, wrapping under it on narrow screens. */
+.subscribe-feed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.subscribe-feed__address {
+  flex: 1 1 18rem;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--ifm-color-emphasis-400);
+  border-radius: 6px;
+  background: var(--ifm-background-color);
+  color: var(--ifm-font-color-base);
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 14px;
+}
+
+.subscribe-feed__status {
+  flex-basis: 100%;
+  min-height: 1.5em;
+  font-size: 0.9rem;
+}
+
+/* The blog whose "Subscribe (RSS)" link led here (/subscribe#ideas). */
+.subscribe-blog:target {
+  outline: 2px solid var(--ifm-color-primary);
+  outline-offset: 0.4rem;
+  border-radius: 2px;
+}
+
+/* scroll-margin-top keeps the heading clear of the sticky navbar when a
+   link jumps to it. */
+.subscribe-blog {
+  margin-bottom: 2rem;
+  scroll-margin-top: calc(var(--ifm-navbar-height) + 1.5rem);
+}

@@ -29,6 +29,13 @@ test("a blog's address style comes from its posts", () => {
   assert.equal(blogList.addressStyle({ blogPosts: [] }, "/b"), null);
 });
 
+test("only blogs with posts are listed as having a feed", () => {
+  const content = (...permalinks) => ({ blogPosts: permalinks.map((permalink) => ({ metadata: { permalink } })) });
+  const contents = [content("/blog/hello"), content("/blog-micro/hi"), content()];
+  assert.deepEqual(blogList.blogsWithPosts(["/blog", "/blog-micro", "/music"], contents), ["/blog", "/blog-micro"]);
+  assert.deepEqual(blogList.blogsWithPosts(["/blog"], [content("/blog-micro/hi")]), [], "/blog doesn't match /blog-micro posts");
+});
+
 test("postBuild writes the site's address and only the blogs", async () => {
   const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "blog-list-out-"));
   const plugin = blogList({ siteDir: "/site", siteConfig: { url: "https://example.org", baseUrl: "/docs/" } }, { fileName: "list.json" });

@@ -31,7 +31,15 @@
  *   - fileName: the file's name in the built site;
  *   - labels: menu names by blog id, for blogs whose label should differ.
  *
+ * It also tells the site's own pages which blogs have posts, and so a feed
+ * (a blog without posts has none). The subscribe page (src/pages/subscribe.js)
+ * reads this with usePluginData("blog-list"), which gives:
+ *   { blogsWithPosts: ["/blog", "/ideas", ...] }
+ * These are the addresses in customFields.blogIntros (docusaurus.config.js)
+ * that have at least one post.
+ *
  * Docs: https://docusaurus.io/docs/api/plugin-methods/lifecycle-apis#postBuild
+ *       https://docusaurus.io/docs/api/plugin-methods/lifecycle-apis#allContentLoaded
  * Tests: tests/unit/blogList.test.js
  */
 const fs = require("fs");
@@ -103,6 +111,23 @@ function describeBlog(options, siteDir, prefix = "", labels = {}) {
 }
 
 /**
+ * Finds which blogs have posts.
+ *
+ * Args:
+ *     blogAddresses: Each blog's address, like "/ideas" (the keys of
+ *         customFields.blogIntros).
+ *     blogContents: Each blog plugin's loaded content ({ blogPosts }).
+ *
+ * Returns:
+ *     The addresses that at least one post's address starts with, in the
+ *     order given. "/blog" doesn't match "/blog-micro/..." posts.
+ */
+function blogsWithPosts(blogAddresses, blogContents) {
+  const permalinks = blogContents.flatMap((content) => ((content && content.blogPosts) || []).map((post) => post.metadata.permalink));
+  return blogAddresses.filter((address) => permalinks.some((permalink) => permalink.startsWith(`${address}/`)));
+}
+
+/**
  * The plugin.
  *
  * Args:
@@ -116,6 +141,11 @@ module.exports = function blogListPlugin(context, options = {}) {
   const fileName = options.fileName || "blogs.json";
   return {
     name: "blog-list",
+    async allContentLoaded({ allContent, actions }) {
+      const addresses = Object.keys(context.siteConfig?.customFields?.blogIntros || {});
+      const contents = Object.values(allContent[BLOG_PLUGIN] || {});
+      actions.setGlobalData({ blogsWithPosts: blogsWithPosts(addresses, contents) });
+    },
     async postBuild({ plugins, outDir }) {
       const blogPlugins = plugins.filter((plugin) => plugin.name === BLOG_PLUGIN && plugin.options);
       const prefix = sharedStart(blogPlugins.map((plugin) => plugin.options.blogTitle || plugin.options.id));
@@ -136,3 +166,4 @@ module.exports = function blogListPlugin(context, options = {}) {
 module.exports.describeBlog = describeBlog;
 module.exports.sharedStart = sharedStart;
 module.exports.addressStyle = addressStyle;
+module.exports.blogsWithPosts = blogsWithPosts;
