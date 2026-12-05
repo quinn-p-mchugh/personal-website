@@ -149,7 +149,7 @@ const SETTINGS = {
    * memory a few times over while sending it, and every file stays in the
    * repository's history for good, so keep this small.
    */
-  maxMediaMB: 10,
+  maxMediaMB: 25,
   /**
    * Ask for a short description of each photo, GIF and video (alt text),
    * for people who can't see it. It's also sent with photos to Mastodon

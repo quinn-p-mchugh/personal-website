@@ -377,8 +377,8 @@ test("files the site can't show, or too big, are refused before anything is aske
   assert.equal(heic.dialogs.length, 1);
   const pdf = run({ media: [{ name: "a.pdf", type: "application/pdf", bytes: JPEG }] });
   assert.match(lastMessage(pdf), /isn't a photo, GIF or video/);
-  const big = run({ media: [{ name: "long.mp4", type: "video/mp4", bytes: MP4, size: 11000000 }] });
-  assert.match(lastMessage(big), /11\.0 MB, over the 10 MB limit/);
+  const big = run({ media: [{ name: "long.mp4", type: "video/mp4", bytes: MP4, size: 26000000 }] });
+  assert.match(lastMessage(big), /26\.0 MB, over the 25 MB limit/);
   assert.equal(big.saved.length, 0);
 });
 

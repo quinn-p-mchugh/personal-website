@@ -21,7 +21,7 @@ site is in `SETTINGS` at the top of the script.
    blog, it doesn't ask.
 3. Asks for the post's text. Text shared to it from another app is filled
    in, to check or edit. With shared photos, GIFs or videos, the text can be
-   left blank. Files it can't post (like HEIC photos, or files over 10 MB)
+   left blank. Files it can't post (like HEIC photos, or files over 25 MB)
    are refused before anything is asked.
 4. Asks for a title and tags, and (if turned on) whether it's a draft. All
    optional: leave them blank. **Cancel** on any question stops without
@@ -158,7 +158,7 @@ All in `SETTINGS` at the top of the script; each is explained there.
 | `askTitle`, `askTags`, `askDraft`, `confirmBeforePosting` | on, on, off, on | Which questions are asked. |
 | `escapeMdx` | on | Keeps `{`, `}`, `<` and lines starting `import`/`export` from breaking the site's build (see "Formatting"). |
 | `mediaFolder` | `assets` | Where shared photos, GIFs and videos are saved, inside the blog's folder. |
-| `maxMediaMB` | `10` | The largest file allowed. The phone holds a file in memory a few times over while sending it, and every file stays in the repository's history for good. |
+| `maxMediaMB` | `25` | The largest file allowed. The phone holds a file in memory a few times over while sending it, and every file stays in the repository's history for good. |
 | `askDescriptions` | on | Ask for a description (alt text) of each photo, GIF and video. |
 | `commitMessage` | `Post "{slug}" to {blog} from my phone` | The commit message. |
 | `tokenVariable`, `sharedTextVariable`, `memoryVariable` | as in step 3 | The app variables' names. |
@@ -241,7 +241,7 @@ unless it says "Posted" (or "Saved", for drafts).
 | presetBlog is "…" | Use one of the blog names listed. |
 | … is a HEIC photo | Set the camera to JPEG, or convert the photo, then share it again. |
 | … isn't a photo, GIF or video the site can show | Share a JPEG, PNG, WebP, AVIF, GIF, MP4, WebM or MOV file. |
-| … over the 10 MB limit | Shrink or trim it first (the gallery's editor can), or raise `maxMediaMB`. |
+| … over the 25 MB limit | Shrink or trim it first (the gallery's editor can), or raise `maxMediaMB`. |
 | … didn't come through from the app byte for byte | The app handed over a changed file, so nothing was saved. Check the app is version 4.8.0 or newer. |
 | Photos and videos can't be kept for later | The post wasn't saved. Share the media to `Post` again when you're back online; the text is on your clipboard. |
 | … names … are all taken today | Five posts with that name already exist today. Add a title, which names the file. |
