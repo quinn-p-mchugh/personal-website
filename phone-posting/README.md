@@ -6,6 +6,9 @@ A home screen button that posts to any blog on a Docusaurus site. It runs
 site's GitHub repository, which publishes them when the site is built from
 it (Vercel, Netlify, GitHub Pages and so on).
 
+Share photos, GIFs and videos to it from the gallery (or any app), and they
+go in the post.
+
 It works for other Docusaurus sites too: everything that's specific to a
 site is in `SETTINGS` at the top of the script.
 
@@ -17,7 +20,9 @@ site is in `SETTINGS` at the top of the script.
    a new blog shows up after the next deploy. With one blog, or a preset
    blog, it doesn't ask.
 3. Asks for the post's text. Text shared to it from another app is filled
-   in, to check or edit.
+   in, to check or edit. With shared photos, GIFs or videos, the text can be
+   left blank. Files it can't post (like HEIC photos, or files over 10 MB)
+   are refused before anything is asked.
 4. Asks for a title and tags, and (if turned on) whether it's a draft. All
    optional: leave them blank. **Cancel** on any question stops without
    posting.
@@ -25,13 +30,17 @@ site is in `SETTINGS` at the top of the script.
 On every question, the keyboard's Return key starts a new line instead of
 moving on; tap the dialog's button to move on. In a title, lines are joined
 with spaces; in tags, a new line separates tags like a comma does.
+   For each photo, GIF and video, it asks for a short description (alt
+   text) for people who can't see it. Leave it blank to skip.
 5. Reads the blog's template (`_template.md` by default) from the repository
    and fills in the title, tags, draft and date. Everything else in the
    template is kept. No template? It uses `defaultFrontMatter` instead.
 6. Shows the post and asks **Post this?** Nothing is saved before you tap
    **Post**.
 7. Saves it, for example as
-   `blog-micro/2026-12-03-first-words-of-the-post.md`, shows its address
+   `blog-micro/2026-12-03-first-words-of-the-post.md`, with its media in
+   the blog's `assets` folder (`blog-micro/assets/2026-12-03-first-words-of-the-post-1.jpg`),
+   all in one commit, so the site rebuilds once. It shows the post's address
    on the site, and offers **Edit on GitHub**, which opens the file in
    GitHub's editor to fix or add to it.
 
@@ -49,8 +58,14 @@ with spaces; in tags, a new line separates tags like a comma does.
 - **The same post twice** (a second tap): it asks before saving another post
   with the same name on the same day.
 
+Photos and videos can't be kept for later (an app variable holds at most
+30,000 characters): if a post with media can't be saved, its text is
+copied to the clipboard and you share the media again.
+
 Remembering needs the `postingMemory` variable (setup step 3). Each post
-makes three requests: the blog list, the template, and the save.
+makes three requests: the blog list, the template, and the save. A post
+with media makes a few more: one per file, a check that its names are
+free, and five for the commit.
 
 ## Setup (once)
 
@@ -58,7 +73,10 @@ makes three requests: the blog list, the template, and the save.
 
 Install **HTTP Request Shortcuts** from
 [F-Droid](https://f-droid.org/packages/ch.rmy.android.http_shortcuts). It
-needs Android 8 or newer.
+needs Android 8 or newer. Sharing photos and videos to the shortcut needs
+version 4.8.0 or newer, the first where a scripting shortcut can receive
+shared files
+([changelog](https://github.com/Waboodoo/HTTP-Shortcuts/blob/develop/CHANGELOG.md)).
 
 ### 2. Make a GitHub token
 
@@ -103,9 +121,16 @@ script.
    ([raw file](https://raw.githubusercontent.com/quinn-p-mchugh/personal-website/main/phone-posting/post-to-blog.js)).
 3. Change `SETTINGS` at the top if your site isn't this one (see below).
 4. Save, then long-press the shortcut and place it on your home screen.
-5. Try it once without posting: set `dryRun: true`, run it, and check the
-   file it shows. Set it back to `false` to post for real.
-6. Optional, Android 11 or newer: under **Trigger & Execution Settings**,
+5. Turn on **Allow receiving files from share dialog** in the shortcut's
+   settings, so photos and videos can be shared to it.
+6. Try it once without posting: set `dryRun: true`, run it, and check the
+   file it shows. Then share a photo to it, still with `dryRun: true`.
+   The first line shows the photo's size and how its Base64 starts. A
+   JPEG's starts `/9j/`, a PNG's `iVBOR`, a GIF's `R0lG`. Anything else, or
+   a message that the file "didn't come through byte for byte", means the
+   app isn't handing over the file intact: don't post media until that's
+   fixed. Set `dryRun` back to `false` to post for real.
+7. Optional, Android 11 or newer: under **Trigger & Execution Settings**,
    turn on Direct Share, so `Post` shows at the top of the share menu.
 
 ### One button per blog (optional)
@@ -132,6 +157,9 @@ All in `SETTINGS` at the top of the script; each is explained there.
 | `fields`, `dateFormat`, `timestampFields` | `title`, `tags`, `date`, `draft`; `local`; `created`, `modified` | Which front matter fields are filled in, and how the date is written. Set a field to `""` to leave it alone. |
 | `askTitle`, `askTags`, `askDraft`, `confirmBeforePosting` | on, on, off, on | Which questions are asked. |
 | `escapeMdx` | on | Keeps `{`, `}`, `<` and lines starting `import`/`export` from breaking the site's build (see "Formatting"). |
+| `mediaFolder` | `assets` | Where shared photos, GIFs and videos are saved, inside the blog's folder. |
+| `maxMediaMB` | `10` | The largest file allowed. The phone holds a file in memory a few times over while sending it, and every file stays in the repository's history for good. |
+| `askDescriptions` | on | Ask for a description (alt text) of each photo, GIF and video. |
 | `commitMessage` | `Post "{slug}" to {blog} from my phone` | The commit message. |
 | `tokenVariable`, `sharedTextVariable`, `memoryVariable` | as in step 3 | The app variables' names. |
 | `dryRun` | `false` | Show the file without saving it. |
@@ -178,7 +206,17 @@ needs it.
   `export`, are escaped so they show as typed: unescaped, they would stop
   the whole site from building (Docusaurus reads posts as MDX). HTML tags
   and MDX components typed on the phone show as text.
-- **Photos:** not supported yet; add them later on a computer.
+- **Photos, GIFs and videos:** select them in the gallery (or any app), tap
+  **Share**, then `Post`. They go after the text, in the order shared.
+  Photos and GIFs are images; videos get a player. These work: JPEG, PNG,
+  WebP, AVIF, GIF, MP4, WebM and MOV. MOV (QuickTime) doesn't play in every
+  browser, Firefox for one: MP4 is safest.
+- **HEIC photos:** browsers can't show them, so they're refused. In the
+  camera's settings, choose JPEG (on some phones "Most compatible").
+- **Media on Mastodon and Bluesky:** untitled posts go out with their first
+  4 images (with your descriptions as alt text). Videos are attached on
+  Mastodon; Bluesky gets a link to the post instead, because Bridgy doesn't
+  upload videos there. Titled posts go out as "Title: link", without media.
 - **Changing or deleting a post:** edit or delete its file on GitHub (the
   GitHub app works). A post already cross-posted must be changed there too.
 
@@ -201,6 +239,11 @@ unless it says "Posted" (or "Saved", for drafts).
 | … doesn't exist, and whenNoTemplate is "stop" | Add the template, or set `whenNoTemplate: "default"`. |
 | … couldn't be read, and no copy is remembered | GitHub is unreachable and this blog's template hasn't been read before. Try again later. |
 | presetBlog is "…" | Use one of the blog names listed. |
+| … is a HEIC photo | Set the camera to JPEG, or convert the photo, then share it again. |
+| … isn't a photo, GIF or video the site can show | Share a JPEG, PNG, WebP, AVIF, GIF, MP4, WebM or MOV file. |
+| … over the 10 MB limit | Shrink or trim it first (the gallery's editor can), or raise `maxMediaMB`. |
+| … didn't come through from the app byte for byte | The app handed over a changed file, so nothing was saved. Check the app is version 4.8.0 or newer. |
+| Photos and videos can't be kept for later | The post wasn't saved. Share the media to `Post` again when you're back online; the text is on your clipboard. |
 | … names … are all taken today | Five posts with that name already exist today. Add a title, which names the file. |
 
 If `Post` doesn't appear in the share menu, insert the `sharedText`

@@ -5,7 +5,8 @@
  * (https://http-shortcuts.rmy.ch). It asks which blog, the post's text and
  * (optionally) a title, tags and whether it's a draft, shows the post for a
  * last check, then saves it as a Markdown file in a GitHub repository
- * through GitHub's API. Saving it is what publishes it, if the site is
+ * through GitHub's API. Photos, GIFs and videos shared to it are saved in
+ * the blog's assets folder, in the same commit, and shown in the post. Saving it is what publishes it, if the site is
  * built from that repository (by Vercel, Netlify, GitHub Pages...).
  *
  * Everything you might want to change is in SETTINGS below. Setup and
@@ -22,6 +23,8 @@
  * Docs:
  *   HTTP Shortcuts scripting: https://http-shortcuts.rmy.ch/scripting
  *   GitHub API, files: https://docs.github.com/en/rest/repos/contents
+ *   GitHub API, commits with several files (used for photos and videos):
+ *     https://docs.github.com/en/rest/git
  *   Docusaurus blog posts: https://docusaurus.io/docs/blog
  */
 
@@ -133,6 +136,27 @@ const SETTINGS = {
    * Docs: https://docusaurus.io/docs/markdown-features/react
    */
   escapeMdx: true,
+
+  // -- Photos, GIFs and videos (shared to the shortcut) --
+  /**
+   * The folder, inside the blog's folder, where shared photos, GIFs and
+   * videos are saved, like blog-micro/assets/2026-12-05-slug-1.jpg.
+   * Posts link to them there.
+   */
+  mediaFolder: "assets",
+  /**
+   * The largest file allowed, in megabytes. The phone holds a file in
+   * memory a few times over while sending it, and every file stays in the
+   * repository's history for good, so keep this small.
+   */
+  maxMediaMB: 10,
+  /**
+   * Ask for a short description of each photo, GIF and video (alt text),
+   * for people who can't see it. It's also sent with photos to Mastodon
+   * and Bluesky. Leaving it blank is allowed.
+   */
+  askDescriptions: true,
+
   /** The commit message. Placeholders: {slug}, {blog}. */
   commitMessage: 'Post "{slug}" to {blog} from my phone',
 
@@ -154,7 +178,8 @@ const SETTINGS = {
 /**
  * Settings for single blogs, by folder, overriding SETTINGS for that blog:
  * templateFile, whenNoTemplate, defaultFrontMatter, fileName,
- * fields, dateFormat, askTitle, askTags, askDraft. Example:
+ * fields, dateFormat, askTitle, askTags, askDraft, mediaFolder,
+ * askDescriptions. Example:
  *   "blog-ideas": { templateFile: "idea-template.md", askTags: false },
  */
 const BLOG_SETTINGS = {};
@@ -167,6 +192,29 @@ const MAX_NAME_ATTEMPTS = 5;
 
 /** The longest value the app keeps in a variable (from its docs). */
 const MAX_VARIABLE_LENGTH = 30000;
+
+/**
+ * Photo, GIF and video types the site can show, by MIME type: the file
+ * extension to save them with, and whether it's a video. Docusaurus builds
+ * these (other types, like HEIC, would stop the site's build).
+ */
+const MEDIA_TYPES = {
+  "image/jpeg": { extension: "jpg", kind: "photo" },
+  "image/png": { extension: "png", kind: "photo" },
+  "image/webp": { extension: "webp", kind: "photo" },
+  "image/avif": { extension: "avif", kind: "photo" },
+  "image/gif": { extension: "gif", kind: "GIF" },
+  "video/mp4": { extension: "mp4", kind: "video" },
+  "video/webm": { extension: "webm", kind: "video" },
+  "video/quicktime": { extension: "mov", kind: "video" },
+  "video/x-m4v": { extension: "m4v", kind: "video" },
+};
+
+/** MIME types by file extension, for files shared without one. */
+const EXTENSION_TYPES = {
+  jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", avif: "image/avif", gif: "image/gif",
+  mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime", m4v: "video/x-m4v",
+};
 
 // ---- App helpers -----------------------------------------------------------------
 
@@ -508,7 +556,8 @@ function setField(lines, key, value, onlyIfPresent) {
  *
  * Args:
  *     template: The template's text, or null for none.
- *     post: { title, tags, draft, text, time }.
+ *     post: { title, tags, draft, text, time, media }: media is the
+ *         Markdown for each photo, GIF and video, put after the text.
  *     settings: The blog's settings (see settingsFor).
  *
  * Returns:
@@ -531,9 +580,42 @@ function buildFile(template, post, settings) {
 
   let text = post.text.replace(/\r\n?/g, "\n").trim();
   if (settings.escapeMdx) text = mdxSafe(text);
+  text = [text, ...(post.media || [])].filter(Boolean).join("\n\n");
   const content = body.includes("{content}") ? body.split("{content}").join(text).trim() : text;
   const frontMatter = lines.length ? ["---", ...lines, "---", ""] : [];
   return [...frontMatter, content, ""].join("\n");
+}
+
+/**
+ * Encodes "binary" text as Base64: text whose every character stands for
+ * one byte (codes 0 to 255), as files are read here.
+ *
+ * Args:
+ *     binary: The bytes, one character each.
+ *
+ * Returns:
+ *     The Base64 text.
+ */
+function base64FromBinary(binary) {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  const parts = [];
+  let part = "";
+  for (let index = 0; index < binary.length; index += 3) {
+    const hasB = index + 1 < binary.length;
+    const hasC = index + 2 < binary.length;
+    const chunk = ((binary.charCodeAt(index) & 255) << 16) | ((hasB ? binary.charCodeAt(index + 1) & 255 : 0) << 8) | (hasC ? binary.charCodeAt(index + 2) & 255 : 0);
+    part += alphabet[(chunk >> 18) & 63] + alphabet[(chunk >> 12) & 63];
+    part += hasB ? alphabet[(chunk >> 6) & 63] : "=";
+    part += hasC ? alphabet[chunk & 63] : "=";
+    // Many short pieces joined once are quicker than one long text grown
+    // bit by bit, for big files.
+    if (part.length >= 8192) {
+      parts.push(part);
+      part = "";
+    }
+  }
+  parts.push(part);
+  return parts.join("");
 }
 
 /**
@@ -556,16 +638,198 @@ function base64FromText(text) {
     else if (code < 0x10000) bytes.push(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 63), 0x80 | (code & 63));
     else bytes.push(0xf0 | (code >> 18), 0x80 | ((code >> 12) & 63), 0x80 | ((code >> 6) & 63), 0x80 | (code & 63));
   }
-  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  let result = "";
-  for (let index = 0; index < bytes.length; index += 3) {
-    const [a, b, c] = [bytes[index], bytes[index + 1], bytes[index + 2]];
-    const chunk = (a << 16) | ((b || 0) << 8) | (c || 0);
-    result += alphabet[(chunk >> 18) & 63] + alphabet[(chunk >> 12) & 63];
-    result += b === undefined ? "=" : alphabet[(chunk >> 6) & 63];
-    result += c === undefined ? "=" : alphabet[chunk & 63];
+  return base64FromBinary(bytes.map((byte) => String.fromCharCode(byte)).join(""));
+}
+
+// ---- Photos, GIFs and videos -----------------------------------------------------------
+
+/**
+ * Gets the files shared to the shortcut. The app fills selectedFiles when
+ * "Allow receiving files from share dialog" is on (README.md, setup).
+ * Docs: https://http-shortcuts.rmy.ch/scripting (Selected Files)
+ *
+ * Returns:
+ *     The shared files ({ id, name, size, type }), or [] for none.
+ */
+function sharedFiles() {
+  try {
+    // selectedFiles only exists when files were shared.
+    const files = typeof selectedFiles === "undefined" ? null : selectedFiles;
+    return files && typeof files.length === "number" ? Array.from(files) : [];
+  } catch (error) {
+    return [];
   }
-  return result;
+}
+
+/**
+ * Works out what a shared file is, from its MIME type or else its name.
+ *
+ * Args:
+ *     file: A shared file ({ name, type }).
+ *
+ * Returns:
+ *     { mime, extension, kind } (kind: "photo", "GIF" or "video"), or null
+ *     for a type the site can't show.
+ */
+function mediaType(file) {
+  const mime = String(file.type || "").split(";")[0].trim().toLowerCase();
+  if (MEDIA_TYPES[mime]) return { mime, ...MEDIA_TYPES[mime] };
+  const extension = (/\.([a-z0-9]+)$/i.exec(String(file.name || "")) || [])[1];
+  const guessed = extension && EXTENSION_TYPES[extension.toLowerCase()];
+  return guessed ? { mime: guessed, ...MEDIA_TYPES[guessed] } : null;
+}
+
+/**
+ * Checks the shared files before anything is asked, so a file that can't
+ * be posted is found out first.
+ *
+ * Args:
+ *     files: From sharedFiles.
+ *     maxMegabytes: The largest file allowed, in megabytes.
+ *
+ * Returns:
+ *     One entry per file: { id, name, size, mime, extension, kind }.
+ *
+ * Raises:
+ *     Error: Naming each file that can't be posted, and why.
+ */
+function checkMedia(files, maxMegabytes) {
+  const problems = [];
+  const media = files.map((file, index) => {
+    const name = String(file.name || `File ${index + 1}`);
+    const type = mediaType(file);
+    if (!type) {
+      const heic = /hei[cf]/i.test(`${file.type} ${name}`);
+      problems.push(heic
+        ? `${name} is a HEIC photo, which browsers can't show. In the camera's settings, choose JPEG (on some phones "Most compatible"), or share it from an app that converts it.`
+        : `${name} isn't a photo, GIF or video the site can show (${file.type || "unknown type"}). These work: JPEG, PNG, WebP, AVIF, GIF, MP4, WebM, MOV.`);
+      return null;
+    }
+    if (typeof file.size === "number" && file.size > maxMegabytes * 1000000) {
+      problems.push(`${name} is ${(file.size / 1000000).toFixed(1)} MB, over the ${maxMegabytes} MB limit (maxMediaMB). Shrink it first, for example with the gallery's editor.`);
+    }
+    return { id: file.id, name, size: file.size, ...type };
+  });
+  if (problems.length) throw new Error(problems.join("\n\n"));
+  return media;
+}
+
+/**
+ * Reads a shared file's bytes as Base64. The app reads files as text, so
+ * it's read as ISO-8859-1, where each byte is one character and nothing is
+ * changed, then encoded here.
+ * Docs: https://http-shortcuts.rmy.ch/scripting (getDirectory, readFile)
+ *
+ * Args:
+ *     item: From checkMedia.
+ *     maxMegabytes: The largest file allowed, in megabytes.
+ *
+ * Returns:
+ *     The file's Base64.
+ *
+ * Raises:
+ *     Error: If it can't be read, is too big, or doesn't come through as
+ *         bytes (which would save a broken file).
+ */
+function readMediaBase64(item, maxMegabytes) {
+  let binary;
+  try {
+    binary = String(getDirectory().readFile(item.id, "ISO-8859-1"));
+  } catch (error) {
+    throw new Error(`${item.name} couldn't be read (${error && error.message ? error.message : error}). Share it again.`);
+  }
+  if (binary.length > maxMegabytes * 1000000) {
+    throw new Error(`${item.name} is ${(binary.length / 1000000).toFixed(1)} MB, over the ${maxMegabytes} MB limit (maxMediaMB).`);
+  }
+  const intact = (typeof item.size !== "number" || binary.length === item.size) && !/[^\x00-\xff]/.test(binary);
+  if (!intact) {
+    throw new Error(`${item.name} didn't come through from the app byte for byte, so it would be saved broken. Nothing was saved. Please report this, with the app's version (see README.md).`);
+  }
+  return base64FromBinary(binary);
+}
+
+/**
+ * Makes a relative link from a folder to a file, like "../assets/a.jpg".
+ *
+ * Args:
+ *     fromFolder: The folder the link is in, like "blog-micro/2026".
+ *     toPath: The file, like "blog-micro/assets/a.jpg".
+ *
+ * Returns:
+ *     The link, starting with "./" or "../".
+ */
+function relativeLink(fromFolder, toPath) {
+  const from = fromFolder.split("/").filter(Boolean);
+  const to = toPath.split("/").filter(Boolean);
+  let shared = 0;
+  while (shared < from.length && shared < to.length - 1 && from[shared] === to[shared]) shared += 1;
+  const ups = from.length - shared;
+  return `${ups ? "../".repeat(ups) : "./"}${to.slice(shared).join("/")}`;
+}
+
+/**
+ * Makes the Markdown that shows a photo, GIF or video in the post. Photos
+ * and GIFs are Markdown images, which Docusaurus copies into the site and
+ * the cross-posting plugin attaches to Mastodon and Bluesky copies. Videos
+ * are a <video> element, with the file brought in by require() the way
+ * Docusaurus's docs show for files in JSX.
+ * Docs: https://docusaurus.io/docs/markdown-features/assets
+ *
+ * Args:
+ *     item: From checkMedia, with its description ("" for none).
+ *     link: The relative link to the file, from relativeLink.
+ *
+ * Returns:
+ *     The Markdown.
+ */
+function mediaMarkdown(item, link) {
+  if (item.kind === "video") {
+    // A JavaScript string inside {}, so any quote or bracket is safe.
+    const label = item.description ? ` aria-label={${JSON.stringify(item.description)}}` : "";
+    return `<video controls playsInline preload="metadata" src={require(${JSON.stringify(link)}).default}${label}></video>`;
+  }
+  const alt = mdxSafe(item.description.replace(/[\\[\]]/g, (character) => `\\${character}`));
+  return `![${alt}](${link})`;
+}
+
+/**
+ * Names a post's media files after the post, like
+ * "blog-micro/assets/2026-12-05-slug-1.jpg", and makes the Markdown for
+ * each, linked from the post's file.
+ *
+ * Args:
+ *     media: From checkMedia, with descriptions.
+ *     blog: The blog.
+ *     settings: The blog's settings.
+ *     postPath: The post's path in the repository.
+ *     slug: The post's slug.
+ *     time: From timeParts.
+ *
+ * Returns:
+ *     { paths, markdown }: each file's path in the repository, and its
+ *     Markdown, in the order shared.
+ */
+function placeMedia(media, blog, settings, postPath, slug, time) {
+  const folder = `${blog.folder}/${String(settings.mediaFolder || "assets").replace(/^\/+|\/+$/g, "")}`;
+  const postFolder = postPath.split("/").slice(0, -1).join("/");
+  const paths = media.map((item, index) => `${folder}/${time.dayOnly}-${slug}-${index + 1}.${item.extension}`);
+  const markdown = media.map((item, index) => mediaMarkdown(item, relativeLink(postFolder, paths[index])));
+  return { paths, markdown };
+}
+
+/**
+ * Describes the shared media in a few words, like "2 photos, 1 video".
+ *
+ * Args:
+ *     media: From checkMedia.
+ *
+ * Returns:
+ *     The description, or "" for none.
+ */
+function mediaSummary(media) {
+  const counts = {};
+  for (const item of media) counts[item.kind] = (counts[item.kind] || 0) + 1;
+  return Object.entries(counts).map(([kind, count]) => `${count} ${kind}${count === 1 ? "" : "s"}`).join(", ");
 }
 
 // ---- GitHub ---------------------------------------------------------------------------------
@@ -881,6 +1145,138 @@ function openPullRequest(head, base, title, token) {
   return (pull && pull.html_url) || "";
 }
 
+/**
+ * Makes the address of a branch's reference, keeping the "/" in names
+ * like "phone-post/2026-12-05-slug".
+ *
+ * Args:
+ *     branch: The branch's name.
+ *     single: true for "/git/ref/..." (reading), false for "/git/refs/..."
+ *         (updating).
+ *
+ * Returns:
+ *     The full address.
+ */
+function branchRefUrl(branch, single) {
+  return githubUrl(`/git/${single ? "ref" : "refs"}/heads/${branch.split("/").map(encodeURIComponent).join("/")}`);
+}
+
+/**
+ * Sends a file's bytes to GitHub as a "blob", ready to be put in a commit.
+ * Safe to repeat: the same bytes always make the same blob.
+ * Docs: https://docs.github.com/en/rest/git/blobs#create-a-blob
+ *
+ * Args:
+ *     base64: The file's Base64.
+ *     token: The GitHub token.
+ *
+ * Returns:
+ *     The blob's sha.
+ *
+ * Raises:
+ *     Error: With a plain explanation, if GitHub doesn't take it.
+ */
+function uploadBlob(base64, token) {
+  const result = requestWithRetries(githubUrl("/git/blobs"), {
+    method: "POST",
+    headers: githubHeaders(token, false),
+    body: JSON.stringify({ content: base64, encoding: "base64" }),
+  });
+  const blob = result.status === "success" ? jsonOf(result) : null;
+  if (!blob || !blob.sha) throw new Error(githubProblem(result));
+  return blob.sha;
+}
+
+/**
+ * Reads the commit a branch points at.
+ *
+ * Args:
+ *     branch: The branch.
+ *     token: The GitHub token.
+ *
+ * Returns:
+ *     { sha } or { problem }.
+ */
+function branchHead(branch, token) {
+  const result = requestWithRetries(branchRefUrl(branch, true), { headers: githubHeaders(token, false) });
+  const reference = result.status === "success" ? jsonOf(result) : null;
+  if (reference && reference.object && reference.object.sha) return { sha: reference.object.sha };
+  return { problem: githubProblem(result) };
+}
+
+/**
+ * Saves several files in one commit (so the site rebuilds once, and a
+ * post is never saved without its photos): a tree with the files on top of
+ * the branch's last commit, a commit of it, then the branch moved to it.
+ * If someone else saved to the branch meanwhile, it starts again from
+ * theirs; if the answer to the move is lost, it checks where the branch
+ * is, so nothing is saved twice.
+ * Docs: https://docs.github.com/en/rest/git/trees#create-a-tree
+ *       https://docs.github.com/en/rest/git/commits#create-a-commit
+ *       https://docs.github.com/en/rest/git/refs#update-a-reference
+ *
+ * Args:
+ *     files: [{ path, content }] for text, or [{ path, sha }] for a blob.
+ *     message: The commit message.
+ *     branch: The branch.
+ *     token: The GitHub token.
+ *
+ * Returns:
+ *     "saved", or { problem, unsure } with a plain explanation.
+ */
+function commitFiles(files, message, branch, token) {
+  const headers = githubHeaders(token, false);
+  let result;
+  for (let attempt = 1; attempt <= READ_ATTEMPTS; attempt += 1) {
+    const head = branchHead(branch, token);
+    if (head.problem) return { problem: head.problem };
+    result = requestWithRetries(githubUrl(`/git/commits/${head.sha}`), { headers });
+    const parent = result.status === "success" ? jsonOf(result) : null;
+    if (!parent || !parent.tree || !parent.tree.sha) return { problem: githubProblem(result) };
+    const entries = files.map((file) => ({ path: file.path, mode: "100644", type: "blob", ...(file.sha ? { sha: file.sha } : { content: file.content }) }));
+    result = requestWithRetries(githubUrl("/git/trees"), { method: "POST", headers, body: JSON.stringify({ base_tree: parent.tree.sha, tree: entries }) });
+    const tree = result.status === "success" ? jsonOf(result) : null;
+    if (!tree || !tree.sha) return { problem: githubProblem(result) };
+    result = requestWithRetries(githubUrl("/git/commits"), { method: "POST", headers, body: JSON.stringify({ message, tree: tree.sha, parents: [head.sha] }) });
+    const commit = result.status === "success" ? jsonOf(result) : null;
+    if (!commit || !commit.sha) return { problem: githubProblem(result) };
+    result = sendHttpRequest(branchRefUrl(branch, false), { method: "PATCH", headers, body: JSON.stringify({ sha: commit.sha, force: false }) });
+    if (result.status === "success") return "saved";
+    // 422: the branch moved on meanwhile; try again on top of it.
+    if (result.status === "httpError" && result.response.statusCode === 422) continue;
+    if (!isPassing(result) && result.response.statusCode !== 409) break;
+    pause(1500 * attempt);
+    const now = branchHead(branch, token);
+    if (now.sha === commit.sha) return "saved";
+    if (now.problem) return { problem: `${githubProblem(result)} It isn't clear whether the post was saved.`, unsure: true };
+  }
+  return { problem: githubProblem(result) };
+}
+
+/**
+ * Saves a post with its photos, GIFs and videos, in one commit, unless a
+ * file with one of their names exists already.
+ *
+ * Args:
+ *     postPath: The post's path.
+ *     content: The post's text.
+ *     media: [{ path, sha }] for each media file, already uploaded.
+ *     message: The commit message.
+ *     branch: The branch.
+ *     token: The GitHub token.
+ *
+ * Returns:
+ *     "saved", "taken", or { problem, unsure }.
+ */
+function savePostWithMedia(postPath, content, media, message, branch, token) {
+  for (const path of [postPath, ...media.map((file) => file.path)]) {
+    const exists = fileExists(path, branch, token);
+    if (exists === true) return "taken";
+    if (exists === null) return { problem: "Couldn't ask GitHub whether the post's name is free. Check the connection and try again." };
+  }
+  return commitFiles([{ path: postPath, content }, ...media], message, branch, token);
+}
+
 // ---- Blogs --------------------------------------------------------------------------------------
 
 /**
@@ -960,7 +1356,7 @@ function findBlog(blogs, name) {
  *     The merged settings.
  */
 function settingsFor(blog) {
-  const keys = ["templateFile", "whenNoTemplate", "defaultFrontMatter", "fileName", "fields", "dateFormat", "timestampFields", "askTitle", "askTags", "askDraft", "escapeMdx"];
+  const keys = ["templateFile", "whenNoTemplate", "defaultFrontMatter", "fileName", "fields", "dateFormat", "timestampFields", "askTitle", "askTags", "askDraft", "escapeMdx", "mediaFolder", "askDescriptions"];
   const merged = {};
   for (const key of keys) {
     const own = blog[key];
@@ -1069,6 +1465,16 @@ if (memory.unsent && memory.unsent.path && memory.unsent.content) {
 const sharedText = readVariable(SETTINGS.sharedTextVariable);
 if (sharedText) writeVariable(SETTINGS.sharedTextVariable, "");
 
+// Shared photos, GIFs and videos: checked first, so a file that can't be
+// posted is found out before anything is typed.
+let media = [];
+try {
+  media = checkMedia(sharedFiles(), SETTINGS.maxMediaMB);
+} catch (error) {
+  stop(error.message);
+}
+const mediaWords = mediaSummary(media);
+
 // 1. Which blog.
 let list;
 try {
@@ -1092,9 +1498,10 @@ if (SETTINGS.presetBlog) {
 }
 const settings = settingsFor(blog);
 
-// 2. The text: shared text to check or edit, or typed now.
-const text = ask(`Post to ${blog.label}:`, sharedText);
-if (!text) stop("The post has no text.");
+// 2. The text: shared text to check or edit, or typed now. With photos or
+// videos, it may be left blank.
+const text = ask(media.length ? `Post to ${blog.label} (with ${mediaWords}; text optional):` : `Post to ${blog.label}:`, sharedText);
+if (!text && !media.length) stop("The post has no text.");
 
 // 3. Optional details. Blank means none; Cancel stops without posting.
 const title = settings.askTitle ? oneLine(ask("Title (leave blank for none)", "")) : "";
@@ -1105,6 +1512,10 @@ if (settings.askDraft) {
   if (how === -1) abort();
   draft = how === 1;
 }
+media.forEach((item, index) => {
+  const which = media.length > 1 ? ` ${index + 1} of ${media.length}` : "";
+  item.description = settings.askDescriptions ? oneLine(ask(`Describe the ${item.kind}${which} (${item.name}) for people who can't see it, or leave blank`, "")) : "";
+});
 
 // 4. Build the file from the blog's template.
 let branch;
@@ -1122,21 +1533,79 @@ try {
   stop(error.message);
 }
 const time = timeParts(new Date());
-const file = buildFile(template, { title, tags, draft, text, time }, settings);
 const baseSlug = slugFrom(title || text, SETTINGS.slugWords, time);
 const relativePathFor = (slug) => fillPlaceholders(settings.fileName, { ...time, slug });
+// The file links to its media by name, so it's made for each name tried.
+const postFor = (slug) => {
+  const path = `${blog.folder}/${relativePathFor(slug)}`;
+  const placed = placeMedia(media, blog, settings, path, slug, time);
+  return { path, mediaPaths: placed.paths, file: buildFile(template, { title, tags, draft, text, time, media: placed.markdown }, settings) };
+};
 saveMemory(memory); // remember the list and template for next time
 
 if (SETTINGS.dryRun) {
-  stop(`${blog.folder}/${relativePathFor(baseSlug)}\n\n${file}`, "Dry run: nothing saved");
+  const first = postFor(baseSlug);
+  // Each file's start, to check on the phone that files come through intact:
+  // a JPEG's Base64 starts "/9j/", a PNG's "iVBOR", a GIF's "R0lG", an
+  // MP4's usually "AAAA".
+  const checks = media.map((item, index) => {
+    try {
+      const base64 = readMediaBase64(item, SETTINGS.maxMediaMB);
+      return `${first.mediaPaths[index]}: ${item.mime}, ${(base64.length * 3) / 4 - (base64.match(/=*$/)[0].length)} bytes, starts ${base64.slice(0, 12)}`;
+    } catch (error) {
+      return error.message;
+    }
+  });
+  stop([...checks, checks.length ? "" : null, first.path, "", first.file].filter((line) => line !== null).join("\n"), "Dry run: nothing saved");
 }
 
 // 5. Last check: this goes public (and to Mastodon and Bluesky, if set up).
+const preview = text.length > 280 ? `${text.slice(0, 280)}…` : text;
 if (SETTINGS.confirmBeforePosting) {
-  const preview = text.length > 280 ? `${text.slice(0, 280)}…` : text;
-  const details = [blog.label, title ? `Title: ${title}` : "No title", tags.length ? `Tags: ${tags.join(", ")}` : "No tags", draft ? "Draft" : "", ...notes];
+  const details = [blog.label, title ? `Title: ${title}` : "No title", tags.length ? `Tags: ${tags.join(", ")}` : "No tags", mediaWords ? `With ${mediaWords}` : "", draft ? "Draft" : "", ...notes];
   const summary = [...details.filter(Boolean), "", preview].join("\n");
   if (choose(summary, "Post this?", ["Post", "Cancel"]) !== 0) abort();
+}
+
+/**
+ * Stops after a failed save, keeping what can be kept: a post without
+ * media is kept for the next run; media can't be kept (an app variable
+ * holds 30,000 characters), so only the text is, on the clipboard.
+ *
+ * Args:
+ *     outcome: { problem, unsure }.
+ *     path: The post's path.
+ *     content: The post's file.
+ *     branch: The branch it was saved to.
+ */
+function stopUnsaved(outcome, path, content, branch) {
+  let kept = false;
+  if (!media.length) {
+    memory.unsent = {
+      path,
+      content,
+      message: fillPlaceholders(SETTINGS.commitMessage, { slug: baseSlug, blog: blog.label }),
+      branch,
+      blog: blog.label,
+      when: `${time.dayOnly} ${time.hour}:${time.minute}`,
+      preview: text.length > 200 ? `${text.slice(0, 200)}…` : text,
+    };
+    // Safe even when it's unclear whether it was saved: sending it again
+    // finds it already there and stops, so it's never posted twice.
+    kept = saveMemory(memory);
+  }
+  try {
+    copyToClipboard(text);
+  } catch (error) {
+    // The clipboard is only a second copy.
+  }
+  const check = outcome.unsure ? " Check GitHub before posting it again, so it isn't posted twice." : "";
+  const where = media.length
+    ? `Photos and videos can't be kept for later: share them to Post again.${check}`
+    : kept
+      ? "It's kept: tap the button again later to send it (if it was saved after all, that's noticed and it isn't posted twice)."
+      : `It couldn't be kept (too long, or no ${SETTINGS.memoryVariable} variable).${check}`;
+  stop(`${outcome.problem}\n\n${where}${text ? " The text is also on your clipboard." : ""}`);
 }
 
 // 6. Save it (on a new branch, for a pull request, if set).
@@ -1149,43 +1618,33 @@ if (SETTINGS.openPullRequest) {
     stop(error.message);
   }
 }
-let relativePath = relativePathFor(baseSlug);
+// Media goes to GitHub first, one file at a time, so only one is held in
+// memory at once. Files not used in a commit are dropped by GitHub.
+const blobs = [];
+for (const item of media) {
+  try {
+    blobs.push(uploadBlob(readMediaBase64(item, SETTINGS.maxMediaMB), token));
+  } catch (error) {
+    stopUnsaved({ problem: `${item.name} couldn't be sent. ${error.message}` }, "", "", saveBranch);
+  }
+}
+let post = postFor(baseSlug);
 let outcome;
 for (let attempt = 1; attempt <= MAX_NAME_ATTEMPTS; attempt += 1) {
   const slug = attempt === 1 ? baseSlug : `${baseSlug}-${attempt}`;
-  relativePath = relativePathFor(slug);
+  post = postFor(slug);
   const message = fillPlaceholders(SETTINGS.commitMessage, { slug, blog: blog.label });
-  outcome = saveFile(`${blog.folder}/${relativePath}`, file, message, saveBranch, token);
+  outcome = media.length
+    ? savePostWithMedia(post.path, post.file, post.mediaPaths.map((path, index) => ({ path, sha: blobs[index] })), message, saveBranch, token)
+    : saveFile(post.path, post.file, message, saveBranch, token);
   if (outcome !== "taken") break;
   // Often a second tap of the same post; posting it twice would also
   // cross-post it twice.
   if (attempt === 1 && choose(`A ${blog.label} post named "${baseSlug}" already exists today. Is this a different post?`, "Already posted?", ["Post anyway", "Cancel"]) !== 0) abort();
 }
 if (outcome === "taken") stop(`The names "${baseSlug}" to "${baseSlug}-${MAX_NAME_ATTEMPTS}" are all taken today. Add a title, which names the file.`);
-if (outcome !== "saved") {
-  // Keep the post, so it isn't lost: the next run offers to send it.
-  memory.unsent = {
-    path: `${blog.folder}/${relativePath}`,
-    content: file,
-    message: fillPlaceholders(SETTINGS.commitMessage, { slug: baseSlug, blog: blog.label }),
-    branch: saveBranch,
-    blog: blog.label,
-    when: `${time.dayOnly} ${time.hour}:${time.minute}`,
-    preview: text.length > 200 ? `${text.slice(0, 200)}…` : text,
-  };
-  // Safe even when it's unclear whether it was saved: sending it again
-  // finds it already there and stops, so it's never posted twice.
-  const kept = saveMemory(memory);
-  try {
-    copyToClipboard(text);
-  } catch (error) {
-    // The clipboard is only a second copy.
-  }
-  const where = kept
-    ? "It's kept: tap the button again later to send it (if it was saved after all, that's noticed and it isn't posted twice)."
-    : `It couldn't be kept (too long, or no ${SETTINGS.memoryVariable} variable).${outcome.unsure ? " Check GitHub before posting it again, so it isn't posted twice." : ""}`;
-  stop(`${outcome.problem}\n\n${where} The text is also on your clipboard.`);
-}
+if (outcome !== "saved") stopUnsaved(outcome, post.path, post.file, saveBranch);
+const relativePath = post.path.slice(blog.folder.length + 1);
 
 // 7. Done.
 let pullRequest = "";
@@ -1194,7 +1653,7 @@ if (SETTINGS.openPullRequest) {
   if (!pullRequest) stop(`The post is saved on the branch ${saveBranch}, but the pull request couldn't be opened. Open it on GitHub.`, "Almost posted");
 }
 // "Edit" opens the file in GitHub's editor, to fix or add to it right away.
-const editUrl = githubEditUrl(`${blog.folder}/${relativePath}`, saveBranch);
+const editUrl = githubEditUrl(post.path, saveBranch);
 const address = postAddress(list, blog, relativePath);
 const message = pullRequest
   ? `Saved, and a pull request is open: ${pullRequest}\nIt's published when the pull request is merged.`

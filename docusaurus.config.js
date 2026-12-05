@@ -76,6 +76,10 @@ const crosspost = {
     includeImagesFromOtherSites: true, // downloaded while building
   },
 
+  // A post's VIDEOS -> videos in its Mastodon copy (Bluesky gets a link to
+  // the post instead).
+  videos: { enabled: true },
+
   // How each post's text is written on Mastodon and Bluesky. The first rule
   // that matches a post wins; posts no rule matches keep the built-in text
   // (untitled posts in full; titled posts as "Title: link"). Example:

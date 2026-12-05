@@ -20,6 +20,8 @@
  *   untitled posts and posts written with a socialPostTemplates rule. Titled
  *   posts with the built-in "Title: link" text get none, so the networks
  *   show the link's preview card;
+ * - the post's videos, as hidden u-video addresses (src/videos.js), for
+ *   the same posts as images;
  * - every hashtag, as a hidden "p-category". Mastodon makes "#Tag" in the
  *   text clickable by itself; Bluesky only does so for hashtags Bridgy
  *   finds listed this way. Docs: https://microformats.org/wiki/h-entry
@@ -39,6 +41,7 @@ import path from "node:path";
 import { DomUtils, parseDocument } from "htmlparser2";
 import { readTagLabels } from "./blogs.js";
 import { socialPhotos } from "./images.js";
+import { socialVideos } from "./videos.js";
 import { writeFileSafely } from "./shared/files.js";
 import { hashtagNamesFromTags, hashtagsIn, newHashtagNames } from "./shared/hashtags.js";
 import { BLOG_PLUGIN_NAME, PLUGIN_NAME } from "./shared/names.js";
@@ -142,19 +145,21 @@ export function insertAtEnd(html, element, insert) {
  *     networks: Networks Bridgy may publish to, from the settings.
  *     photos: { url, alt } for each image to attach.
  *     hashtags: Every hashtag in the post's social text, without "#".
+ *     videos: Full addresses of the videos to attach.
  *
  * Returns:
- *     HTML for the social text element, the u-photo images and the
- *     p-category list.
+ *     HTML for the social text element, the u-photo images, the u-video
+ *     addresses and the p-category list.
  */
-export function addedMarkup(socialText, networks, photos, hashtags) {
+export function addedMarkup(socialText, networks, photos, hashtags, videos = []) {
   const classes = networks.map((network) => `e-bridgy-${network}-content`).join(" ");
   const text = socialText ? `<div class="${classes}">${socialText}</div>` : "";
   const images = photos
     .map(({ url, alt }) => `<img class="u-photo" loading="lazy" src="${escapeHtml(url)}" alt="${escapeHtml(alt)}">`)
     .join("");
+  const videoData = videos.map((url) => `<data class="u-video" value="${escapeHtml(url)}"></data>`).join("");
   const categories = hashtags.map((name) => `<data class="p-category" value="${escapeHtml(name)}"></data>`).join("");
-  return text + images + categories;
+  return text + images + videoData + categories;
 }
 
 
@@ -312,18 +317,18 @@ export function describePost(metadata, content, blog, address, tagLabels, tagsTo
  *     context: { outDir, siteUrl, baseUrl, trailingSlash, cacheDir }.
  *
  * Returns:
- *     A promise of { entry, images, problem }: entry is the post's
+ *     A promise of { entry, images, videos, problem }: entry is the post's
  *     crosspost.json entry ({ source, url, date }), or null for unlisted
- *     posts (which still get their markup); images is how many images
+ *     posts (which still get their markup); images and videos are how many
  *     were attached; problem is "no page" or "no markup" when the page
  *     couldn't be finished, else null.
  */
 export async function finishPostPage(metadata, blog, tagLabels, options, context) {
   const file = await postPageFile(metadata.permalink, context);
-  if (!file) return { entry: null, images: 0, problem: "no page" };
+  if (!file) return { entry: null, images: 0, videos: 0, problem: "no page" };
   const html = await fs.readFile(file, "utf8");
   const page = findPostPage(html);
-  if (!page) return { entry: null, images: 0, problem: "no markup" };
+  if (!page) return { entry: null, images: 0, videos: 0, problem: "no markup" };
 
   const address = postAddress(metadata.permalink, { url: context.siteUrl, baseUrl: context.baseUrl, trailingSlash: context.trailingSlash });
   const post = describePost(metadata, page.content, blog, address, tagLabels, options.tagsToHashtags);
@@ -335,12 +340,16 @@ export async function finishPostPage(metadata, blog, tagLabels, options, context
 
   const images = DomUtils.findAll((el) => el.name === "img", [page.content]);
   const photos = attachImages ? await socialPhotos(images, address, options.images, context) : [];
+  // Videos go with the same posts as images: those whose own text is sent.
+  const attachVideos = post.title === "" || (fromSettings && socialText !== "");
+  const videoElements = DomUtils.findAll((el) => el.name === "video", [page.content]);
+  const videos = attachVideos ? socialVideos(videoElements, address, options.videos) : [];
   const hashtags = [...post.textHashtags, ...post.tagHashtags];
 
-  await writeFileSafely(file, insertAtEnd(html, page.details, addedMarkup(socialText, options.networks, photos, hashtags)));
-  if (metadata.unlisted) return { entry: null, images: photos.length, problem: null };
+  await writeFileSafely(file, insertAtEnd(html, page.details, addedMarkup(socialText, options.networks, photos, hashtags, videos)));
+  if (metadata.unlisted) return { entry: null, images: photos.length, videos: videos.length, problem: null };
   const source = String(metadata.source || "").replace(/^@site\//, "");
-  return { entry: { source, url: address, date: new Date(metadata.date).toISOString() }, images: photos.length, problem: null };
+  return { entry: { source, url: address, date: new Date(metadata.date).toISOString() }, images: photos.length, videos: videos.length, problem: null };
 }
 
 /**
@@ -377,8 +386,9 @@ export function manifestFor(options, blogs, entries) {
  *         baseUrl, trailingSlash, cacheDir }, mostly from postBuild.
  *
  * Returns:
- *     A promise of { posts, images, withoutPage, withoutMarkup }: how many
- *     published posts were finished, how many images were attached, and
+ *     A promise of { posts, images, videos, withoutPage, withoutMarkup }:
+ *     how many published posts were finished, how many images and videos
+ *     were attached, and
  *     the source files of posts whose page wasn't found or had no markup.
  */
 export async function finishPostPages(options, context) {
@@ -387,6 +397,7 @@ export async function finishPostPages(options, context) {
   const withoutPage = [];
   const withoutMarkup = [];
   let images = 0;
+  let videos = 0;
   for (const blog of blogs) {
     const tagLabels = await readTagLabels({ folder: blog.folder, localizedFolder: blog.localizedFolder, options: { tags: blog.tags } });
     for (const { metadata } of blog.posts) {
@@ -395,9 +406,10 @@ export async function finishPostPages(options, context) {
       if (result.problem === "no markup") withoutMarkup.push(metadata.source);
       if (result.entry) entries.push(result.entry);
       images += result.images;
+      videos += result.videos;
     }
   }
   const manifest = manifestFor(options, blogs, entries);
   await writeFileSafely(path.join(context.outDir, MANIFEST_FILE), `${JSON.stringify(manifest, null, 2)}\n`);
-  return { posts: entries.length, images, withoutPage, withoutMarkup };
+  return { posts: entries.length, images, videos, withoutPage, withoutMarkup };
 }

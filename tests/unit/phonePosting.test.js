@@ -31,7 +31,9 @@ const TEMPLATE = "---\ntitle: \"\"\n#slug:\ntags: []\nauthors: qmchugh\nhide_tab
  *         blog menu's answer; files: repository files by path; variables;
  *         settings: SETTINGS changes; failures: function(request) returning
  *         a fake failure or null; loseFirstAnswer: save the first file
- *         but answer with a network error }.
+ *         but answer with a network error; media: shared files, each
+ *         { name, type, bytes (a Buffer), size? }; misread: readFile
+ *         returns text that isn't the file's bytes }.
  *
  * Returns:
  *     { ended, dialogs, saved, files, variables, requests, opened }.
@@ -46,6 +48,10 @@ function run(options = {}) {
   const saved = [];
   const opened = [];
   let lostAnswer = false;
+  // A fake of GitHub's Git Data API: blobs, trees, commits and the branch.
+  const git = { head: "commit-0", count: 0, blobs: {}, trees: {}, commits: {} };
+  const newSha = (kind) => `${kind}-${(git.count += 1)}`;
+  const shared = (options.media || []).map((file, index) => ({ id: `file-${index}`, name: file.name, type: file.type, size: file.size === undefined ? file.bytes.length : file.size }));
   const ok = (body, statusCode = 200) => ({ status: "success", response: { statusCode, body: typeof body === "string" ? body : JSON.stringify(body) } });
   const fail = (statusCode, body = "") => ({ status: "httpError", response: { statusCode, body } });
   const app = {
@@ -75,6 +81,13 @@ function run(options = {}) {
     openUrl: (url) => opened.push(url),
     copyToClipboard: () => {},
     wait: () => {},
+    selectedFiles: options.media ? shared : undefined,
+    getDirectory: () => ({
+      readFile: (id, encoding) => {
+        const file = options.media[Number(id.split("-")[1])];
+        return file.bytes.toString(options.misread ? "utf8" : encoding === "ISO-8859-1" ? "latin1" : "utf8");
+      },
+    }),
     sendHttpRequest: (url, request = {}) => {
       const method = request.method || "GET";
       requests.push(`${method} ${url}`);
@@ -84,6 +97,37 @@ function run(options = {}) {
       if (!url.startsWith(API)) return { status: "networkError", networkError: "unknown address" };
       const rest = url.slice(API.length);
       if (rest === "") return ok({ default_branch: "main" });
+      const body = request.body ? JSON.parse(request.body) : {};
+      if (rest.startsWith("/git/ref/heads/")) return ok({ object: { sha: git.head } });
+      if (method === "GET" && rest.startsWith("/git/commits/")) return ok({ sha: rest.split("/").pop(), tree: { sha: "tree-base" } });
+      if (method === "POST" && rest === "/git/blobs") {
+        const sha = newSha("blob");
+        git.blobs[sha] = Buffer.from(body.content, body.encoding);
+        return ok({ sha }, 201);
+      }
+      if (method === "POST" && rest === "/git/trees") {
+        const sha = newSha("tree");
+        git.trees[sha] = body.tree;
+        return ok({ sha }, 201);
+      }
+      if (method === "POST" && rest === "/git/commits") {
+        const sha = newSha("commit");
+        git.commits[sha] = body;
+        return ok({ sha }, 201);
+      }
+      if (method === "PATCH" && rest.startsWith("/git/refs/heads/")) {
+        if (git.commits[body.sha].parents[0] !== git.head) return fail(422, '{"message":"Update is not a fast forward"}');
+        git.head = body.sha;
+        for (const entry of git.trees[git.commits[body.sha].tree]) {
+          files[entry.path] = entry.sha ? git.blobs[entry.sha] : entry.content;
+          saved.push(entry.path);
+        }
+        if (options.loseFirstAnswer && !lostAnswer) {
+          lostAnswer = true;
+          return { status: "networkError", networkError: "connection reset" };
+        }
+        return ok({});
+      }
       const contents = /^\/contents\/([^?]*)/.exec(rest);
       if (contents) {
         const filePath = contents[1].split("/").map(decodeURIComponent).join("/");
@@ -118,7 +162,7 @@ function run(options = {}) {
   } catch (error) {
     ended = error.message;
   }
-  return { ended, dialogs, saved, files, variables, requests, opened };
+  return { ended, dialogs, saved, files, variables, requests, opened, git };
 }
 
 const titles = (result) => result.dialogs.map((dialog) => dialog.title);
@@ -284,4 +328,84 @@ test("a dry run saves nothing", () => {
   const result = run({ settings: { dryRun: true } });
   assert.equal(result.saved.length, 0);
   assert.equal(titles(result).at(-1), "Dry run: nothing saved");
+});
+
+// Every byte value, so a file changed anywhere on the way would show.
+const ALL_BYTES = Buffer.from(Array.from({ length: 256 }, (unused, index) => index));
+const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), ALL_BYTES]);
+const GIF = Buffer.concat([Buffer.from("GIF89a"), ALL_BYTES]);
+const MP4 = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from("ftypmp42"), ALL_BYTES]);
+
+test("photos, GIFs and videos: saved byte for byte in the assets folder, in one commit, shown in the post", () => {
+  const result = run({
+    media: [
+      { name: "IMG_1.jpg", type: "image/jpeg", bytes: JPEG },
+      { name: "dance.gif", type: "image/gif", bytes: GIF },
+      { name: "clip.mp4", type: "video/mp4", bytes: MP4 },
+    ],
+    answers: ["Look {at} this", "", "", "A cat on a [mat]", "", 'A "quoted" clip'],
+  });
+  assert.equal(result.ended, "finished");
+  assert.match(result.dialogs[1].message, /with 1 photo, 1 GIF, 1 video; text optional/);
+  assert.match(result.dialogs.find((dialog) => dialog.title === "Post this?").message, /With 1 photo, 1 GIF, 1 video/);
+  const base = `blog-micro/assets/${today.day}-look-at-this`;
+  const post = `blog-micro/${today.day}-look-at-this.md`;
+  assert.deepEqual(result.saved, [post, `${base}-1.jpg`, `${base}-2.gif`, `${base}-3.mp4`], "one commit with all four files");
+  assert.equal(result.requests.filter((request) => request.startsWith("PATCH")).length, 1);
+  assert.ok(result.files[`${base}-1.jpg`].equals(JPEG));
+  assert.ok(result.files[`${base}-2.gif`].equals(GIF));
+  assert.ok(result.files[`${base}-3.mp4`].equals(MP4));
+  const body = result.files[post].split("---\n").pop();
+  assert.equal(
+    body,
+    `\nLook \\{at\\} this\n\n![A cat on a \\[mat\\]](./assets/${today.day}-look-at-this-1.jpg)\n\n![](./assets/${today.day}-look-at-this-2.gif)\n\n` +
+      `<video controls playsInline preload="metadata" src={require("./assets/${today.day}-look-at-this-3.mp4").default} aria-label={"A \\"quoted\\" clip"}></video>\n`,
+  );
+});
+
+test("media links work from a post in a folder; a photo alone needs no text", () => {
+  const result = run({ media: [{ name: "a.png", type: "", bytes: JPEG }], answers: ["", "", "", ""], settings: { fileName: "{year}/{year}-{month}-{day}-{slug}.md" } });
+  assert.equal(result.ended, "finished");
+  const post = result.saved.find((file) => file.endsWith(".md"));
+  assert.match(post, new RegExp(`^blog-micro/${today.year}/${today.day}-post-\\d{4}\\.md$`));
+  assert.match(result.files[post], /\n!\[\]\(\.\.\/assets\/\d{4}-\d\d-\d\d-post-\d{4}-1\.png\)\n$/, "the type comes from the name when the app gives none");
+});
+
+test("files the site can't show, or too big, are refused before anything is asked", () => {
+  const heic = run({ media: [{ name: "IMG_2.heic", type: "image/heic", bytes: JPEG }] });
+  assert.match(lastMessage(heic), /HEIC photo/);
+  assert.equal(heic.dialogs.length, 1);
+  const pdf = run({ media: [{ name: "a.pdf", type: "application/pdf", bytes: JPEG }] });
+  assert.match(lastMessage(pdf), /isn't a photo, GIF or video/);
+  const big = run({ media: [{ name: "long.mp4", type: "video/mp4", bytes: MP4, size: 11000000 }] });
+  assert.match(lastMessage(big), /11\.0 MB, over the 10 MB limit/);
+  assert.equal(big.saved.length, 0);
+});
+
+test("a file that doesn't come through byte for byte is never saved", () => {
+  const result = run({ media: [{ name: "a.jpg", type: "image/jpeg", bytes: JPEG }], misread: true });
+  assert.equal(result.saved.length, 0);
+  assert.match(lastMessage(result), /didn't come through from the app byte for byte/);
+});
+
+test("with media: a taken name asks first; a lost answer isn't saved twice; a failure keeps the text", () => {
+  const media = [{ name: "a.jpg", type: "image/jpeg", bytes: JPEG }];
+  const taken = run({ media, files: { [`blog-micro/${today.day}-hello-world.md`]: "x" } });
+  assert.ok(taken.saved.includes(`blog-micro/${today.day}-hello-world-2.md`));
+  assert.ok(taken.saved.includes(`blog-micro/assets/${today.day}-hello-world-2-1.jpg`));
+  const lost = run({ media, loseFirstAnswer: true });
+  assert.equal(lost.requests.filter((request) => request.startsWith("PATCH")).length, 1, "not sent again");
+  assert.equal(titles(lost).at(-1), "Posted");
+  const moved = run({ media, failures: (request) => (request.method === "PATCH" && request.requests.filter((line) => line.startsWith("PATCH")).length === 1 ? { status: "httpError", response: { statusCode: 422, body: "not a fast forward" } } : null) });
+  assert.equal(titles(moved).at(-1), "Posted", "the branch moved on: tried again on top of it");
+  const offline = run({ media, failures: (request) => (request.method === "PATCH" ? { status: "networkError", networkError: "no connection" } : null) });
+  assert.equal(offline.saved.length, 0);
+  assert.match(lastMessage(offline), /Photos and videos can't be kept for later: share them to Post again/);
+  assert.equal(JSON.parse(offline.variables.postingMemory).unsent, undefined, "a post linking to missing files is never kept");
+});
+
+test("a dry run with media shows each file's start, to check it on the phone", () => {
+  const result = run({ media: [{ name: "a.jpg", type: "image/jpeg", bytes: JPEG }], settings: { dryRun: true } });
+  assert.equal(result.saved.length, 0);
+  assert.match(lastMessage(result), /image\/jpeg, 260 bytes, starts \/9j\/4AABAgME/);
 });

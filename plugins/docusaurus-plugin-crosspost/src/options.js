@@ -184,6 +184,12 @@ export const OPTIONS_SCHEMA = Joi.object({
     maxWidthOrHeightPixels: Joi.number().integer().min(320).max(8000).default(DEFAULT_MAX_WIDTH_OR_HEIGHT_PIXELS),
   }).default(),
 
+  // A post's VIDEOS -> videos attached to its Mastodon copy (Bluesky gets a
+  // link to the post). See src/videos.js.
+  videos: Joi.object({
+    enabled: Joi.boolean().default(true),
+  }).default(),
+
   // How each post's text is written on Mastodon and Bluesky. The first rule
   // that applies to a post is used; posts no rule applies to keep the
   // built-in text. See README.md for the placeholders.
