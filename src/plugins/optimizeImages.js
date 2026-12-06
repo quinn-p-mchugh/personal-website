@@ -21,7 +21,7 @@
  *
  * This is a safety net and a size saver, not the main privacy guard: the
  * repository is public, so location has to be gone before a file is
- * committed (see scripts/clean-media.js and phone-posting/).
+ * committed (see scripts/strip-media.js and phone-posting/).
  *
  * Files that can't be read (for example a cut-off PNG) are left as they are,
  * with a warning in the build log. Results are kept in

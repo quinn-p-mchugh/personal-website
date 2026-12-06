@@ -250,12 +250,14 @@ rather than posted with its location.
 
 The dry run lists what was removed from each file.
 
-The same code ([`src/utils/removeLocation.js`](../src/utils/removeLocation.js),
-copied into the script between `BEGIN removeLocation` and `END
-removeLocation`) also cleans media added from a computer (the pre-commit
-hook) and every image in the built site; see "Photos and location" in the
-[main README](../README.md#photos-and-location). After changing the shared
-file, copy its block into the script again; a test checks they match.
+The phone app can't load libraries, so this cleaning is the script's own
+code, shared with the site's build:
+[`src/utils/removeLocation.js`](../src/utils/removeLocation.js), copied into
+the script between `BEGIN removeLocation` and `END removeLocation`. After
+changing the shared file, copy its block into the script again; a test
+checks they match. Media committed from a computer is cleaned by ExifTool
+instead; see "Photos and location" in the
+[main README](../README.md#photos-and-location).
 
 ## When something goes wrong
 

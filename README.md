@@ -5,7 +5,8 @@ published by [Vercel](https://vercel.com/) whenever `main` changes.
 
 ## Working on it
 
-Needs [Node.js](https://nodejs.org/) 20 or newer.
+Needs [Node.js](https://nodejs.org/) 22 or newer (the site itself builds on
+20, but the commit hook's tools need 22).
 
 | Command | What it does |
 |---|---|
@@ -35,29 +36,38 @@ Needs [Node.js](https://nodejs.org/) 20 or newer.
 ## Photos and location
 
 This repository is public, so a photo's location would be public too. Four
-things keep it out, all using
-[`src/utils/removeLocation.js`](src/utils/removeLocation.js), which removes
-metadata without re-saving the picture:
+things keep it out. None of them re-saves the picture: they only remove
+metadata (location, camera, time, comments), keeping orientation and color.
 
 1. **The phone posting button** cleans files before sending them
-   (`phone-posting/`, setting `removeLocation`).
-2. **A pre-commit hook** cleans photos, GIFs and videos as you commit them
-   ([`.githooks/pre-commit`](.githooks/pre-commit), running
-   [`scripts/clean-media.js`](scripts/clean-media.js)). `npm ci` or
-   `npm install` turns it on. It stops a commit with a HEIC, AVIF or damaged
-   file, saying what to do.
-   - Clean files by hand: `npm run clean-media -- path/to/photo.jpg folder/`
-   - Turn the hook off here: `git config hooks.removeLocation false`; skip it
-     once: `git commit --no-verify`.
+   (`phone-posting/`, setting `removeLocation`), with its own code
+   ([`src/utils/removeLocation.js`](src/utils/removeLocation.js)), since the
+   phone app can't load libraries.
+2. **A pre-commit hook** cleans photos, GIFs and videos as you commit them,
+   with [ExifTool](https://exiftool.org) (from the
+   [exiftool-vendored](https://github.com/photostructure/exiftool-vendored.js)
+   package, which includes a Windows version, so nothing else to install).
+   [husky](https://typicode.github.io/husky/) runs
+   [`.husky/pre-commit`](.husky/pre-commit), which runs
+   [lint-staged](https://github.com/lint-staged/lint-staged), which runs
+   [`scripts/strip-media.js`](scripts/strip-media.js) on the staged media
+   and adds the cleaned files to the commit. `npm ci` or `npm install` turns
+   it on. It stops a commit with a HEIC or damaged file, or one that isn't
+   what its name says, saying what to do. WebM videos are skipped (ExifTool
+   can't write them).
+   - Clean files by hand: `npm run strip-media -- path/to/photo.jpg`
+   - Skip the hook once: `git commit --no-verify`.
    - Leave some files alone: mark them `keep-location` in
      [`.gitattributes`](.gitattributes), like the test files.
 3. **The "Check media for location" workflow** flags changed media that
-   still has metadata, such as files uploaded on GitHub's website or app,
-   which the hook can't reach. By then the file is already public, so remove
+   still holds a location (read by ExifTool), such as files uploaded on
+   GitHub's website or app, which the hook can't reach. By then the file is already public, so remove
    the location from the history too if it matters. To make it block merges,
    add it as a required check in the branch rules.
 4. **The build** ([`src/plugins/optimizeImages.js`](src/plugins/optimizeImages.js))
-   cleans every image in the built site again, wherever it came from, and
+   cleans every image in the built site again with
+   [`src/utils/removeLocation.js`](src/utils/removeLocation.js), wherever
+   it came from, and resizes with [sharp](https://sharp.pixelplumbing.com/). It
    shrinks images wider than 1,600 pixels (JPEG and WebP at quality 80; PNG
    stays lossless; GIFs and animations aren't resized). Both are options:
    location removal is on by default, resizing is off by default and turned

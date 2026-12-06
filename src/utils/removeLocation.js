@@ -6,9 +6,11 @@
  * Used by:
  * - phone-posting/post-to-blog.js, which carries an exact copy of the part
  *   between the BEGIN and END lines (it must be one file to paste into the
- *   phone app; tests/unit/removeLocation.test.js checks the copies match);
- * - scripts/clean-media.js (the git pre-commit hook and the check workflow);
- * - src/plugins/optimizeImages.js (the site's build).
+ *   phone app; tests/unit/phonePosting.test.js checks the copies match);
+ * - src/plugins/optimizeImages.js and removeLocationLoader.js (the site's
+ *   build).
+ * Media committed from a computer is cleaned by ExifTool instead
+ * (scripts/strip-media.js), which can use a real library there.
  *
  * The rule is "keep only what the picture needs": every block a format
  * doesn't need to show the picture is dropped, whatever it holds, so a

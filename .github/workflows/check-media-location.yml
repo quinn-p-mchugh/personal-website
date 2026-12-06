@@ -1,13 +1,12 @@
 # Checks that photos, GIFs and videos added or changed in a push or pull
-# request have no location or other hidden details left in them, using
-# scripts/clean-media.js (the same code as the pre-commit hook and the
-# phone posting button).
+# request hold no location, using ExifTool through scripts/strip-media.js
+# (the same script as the pre-commit hook).
 #
 # This is the backstop for files that skipped the pre-commit hook, like
 # uploads through GitHub's website or app. It can only warn: once pushed,
 # a file's location is already in the public history. To fix a flagged
 # file, run on your computer:
-#   node scripts/clean-media.js path/to/file.jpg
+#   node scripts/strip-media.js path/to/file.jpg
 # and commit the result. Files marked keep-location in .gitattributes are
 # skipped.
 #
@@ -81,6 +80,11 @@ jobs:
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22
+          cache: npm
+
+      # For ExifTool (the exiftool-vendored package).
+      - name: Install the packages
+        run: npm ci
 
       # Compares with the pull request's base branch, or with the branch as
       # it was before the push (or with main, for a new branch).
@@ -106,4 +110,4 @@ jobs:
           fi
           echo "Checking:"
           tr '\0' '\n' < changed.txt | sed 's/^/  /'
-          xargs -0 node scripts/clean-media.js --check < changed.txt
+          xargs -0 node scripts/strip-media.js --check < changed.txt

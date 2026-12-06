@@ -13,13 +13,13 @@
     "deploy": "docusaurus deploy",
     "clear": "docusaurus clear",
     "test": "npm test --workspace docusaurus-plugin-crosspost && npm run test:unit",
-    "test:unit": "node --test tests/unit/untitledPosts.test.js tests/unit/blogList.test.js tests/unit/phonePosting.test.js tests/unit/postAddresses.test.js tests/unit/optimizeImages.test.js tests/unit/cleanMedia.test.js",
+    "test:unit": "node --test tests/unit/untitledPosts.test.js tests/unit/blogList.test.js tests/unit/phonePosting.test.js tests/unit/postAddresses.test.js tests/unit/optimizeImages.test.js tests/unit/stripMedia.test.js",
     "test:site": "playwright test",
     "serve": "docusaurus serve",
     "write-translations": "docusaurus write-translations",
     "write-heading-ids": "docusaurus write-heading-ids",
-    "prepare": "node scripts/install-git-hooks.js",
-    "clean-media": "node scripts/clean-media.js"
+    "prepare": "husky || true",
+    "strip-media": "node scripts/strip-media.js"
   },
   "dependencies": {
     "@calcom/embed-react": "^1.0.12",
@@ -62,6 +62,9 @@
     "@fec/remark-a11y-emoji": "^4.0.2",
     "@playwright/test": "^1.65.1",
     "autoprefixer": "^10.4.19",
+    "exiftool-vendored": "^39.5.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^16.4.0",
     "postcss": "^8.4.38",
     "remark-codesandbox": "^0.10.1",
     "tailwindcss": "^3.4.1"
@@ -80,5 +83,8 @@
   },
   "engines": {
     "node": ">=20.0"
+  },
+  "lint-staged": {
+    "*.{jpg,JPG,jpeg,JPEG,png,PNG,webp,WEBP,gif,GIF,avif,AVIF,heic,HEIC,heif,HEIF,mp4,MP4,m4v,M4V,mov,MOV,webm,WEBM}": "node scripts/strip-media.js"
   }
 }
