@@ -111,7 +111,7 @@ function HeroSection() {
           className={styles.pairPhoto}
         />
         <img
-          src={require("@site/static/img/quinn-ireland.png").default}
+          src={require("@site/static/img/quinn-ireland.jpg").default}
           alt="Quinn standing at a railing above tall sea cliffs on the Irish coast"
           loading="lazy"
           className={styles.pairPhoto}
