@@ -279,7 +279,12 @@ const config = {
       "./src/plugins/optimizeImages",
       {
         removeLocation: true,
-        resize: { enabled: true, maxWidth: 1600, quality: 80, include: ["blog*/**"] },
+        resizeImages: {
+          enabled: true,
+          folders: ["blog*/**"],
+          maxWidthPixels: 1600,
+          quality: 80,
+        },
       },
     ],
     // Old addresses that now live somewhere else, so existing links keep

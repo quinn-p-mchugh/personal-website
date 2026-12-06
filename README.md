@@ -61,21 +61,40 @@ metadata (location, camera, time, comments), keeping orientation and color.
      [`.gitattributes`](.gitattributes), like the test files.
 3. **The "Check media for location" workflow** flags changed media that
    still holds a location (read by ExifTool), such as files uploaded on
-   GitHub's website or app, which the hook can't reach. By then the file is already public, so remove
-   the location from the history too if it matters. To make it block merges,
+   GitHub's website or app, which the hook can't reach. By then the file is
+   already public, so remove the location from the history too if it
+   matters. To make it block merges,
    add it as a required check in the branch rules.
 4. **The build** ([`src/plugins/optimizeImages.js`](src/plugins/optimizeImages.js))
    cleans every image in the built site again with
    [`src/utils/removeLocation.js`](src/utils/removeLocation.js), wherever
-   it came from, and resizes with [sharp](https://sharp.pixelplumbing.com/). It
-   shrinks images wider than 1,600 pixels (JPEG and WebP at quality 80; PNG
-   stays lossless; GIFs and animations aren't resized). Both are options:
-   location removal is on by default, resizing is off by default and turned
-   on in `docusaurus.config.js`. To keep an image at full size and quality,
-   put `.full` before its ending (`sunset.full.jpg`); it's still cleaned,
-   just not resized. The phone posting button asks about this for each post
-   with photos. (Cross-posted copies are still shrunk to fit Bluesky's 2 MB
-   limit; the image on your site isn't.) Results are cached in
-   `node_modules/.cache/optimize-images`. Small images that Docusaurus
-   writes into the page itself are cleaned while the site is bundled
-   ([`src/plugins/removeLocationLoader.js`](src/plugins/removeLocationLoader.js)).
+   it came from, and can shrink wide images with
+   [sharp](https://sharp.pixelplumbing.com/). Its options, in
+   `docusaurus.config.js`:
+
+   ```js
+   removeLocation: true, // on by default
+   resizeImages: {
+     enabled: true, // off by default
+     folders: ["blog*/**"], // default ["**"]: every folder
+     maxWidthPixels: 1600,
+     quality: 80, // JPEG and WebP; PNG stays lossless
+   },
+   ```
+
+   - `folders` are patterns for where the image files are kept, relative
+     to the site's folder. This site resizes only images in the blogs'
+     folders (`blog/`, `blog-micro/`...), not in `docs/`, `docs-projects/`
+     or `static/`. An image kept in `static/` but shown in a blog post isn't
+     resized.
+   - To keep one image at full size and quality, put `.full` before its
+     ending (`sunset.full.jpg`). It's still cleaned, just not resized. The
+     phone posting button asks about this for each post with photos.
+   - GIFs and animations are never resized, and a resized copy is only
+     used when it's smaller than the original.
+   - Cross-posted copies are still shrunk to fit Bluesky's 2 MB limit; the
+     image on your site isn't.
+   - Images that are part of pages are handled while the site is bundled
+     ([`src/plugins/removeLocationLoader.js`](src/plugins/removeLocationLoader.js)),
+     including small ones Docusaurus writes into the page itself. Results
+     are cached in `node_modules/.cache/optimize-images`.

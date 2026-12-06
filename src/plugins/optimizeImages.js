@@ -8,16 +8,16 @@
  *   details (camera, time, comments, editing history) without touching the
  *   picture itself, using src/utils/removeLocation.js. Orientation and
  *   color profiles are kept, so photos look the same.
- * - resize (off by default): makes JPEG, PNG and WebP images wider than
- *   maxWidth that wide, in the same format and at the same address. JPEG
+ * - resizeImages (off by default): makes JPEG, PNG and WebP images wider
+ *   than maxWidthPixels that wide, in the same format and at the same address. JPEG
  *   and WebP are saved at the given quality; PNG stays lossless. A resized
  *   copy is only used when it is smaller than the original. GIFs and
  *   animated images are never resized (that would freeze or break them).
  *   Nor are images named with ".full" before the ending (sunset.full.jpg;
  *   Docusaurus keeps it in the built name, sunset.full-1a2b3c4d.jpg), for
  *   pictures that should keep their full size and quality.
- *   resize.include limits resizing to images whose files are in certain
- *   folders, as glob patterns relative to the site's folder. For example,
+ *   resizeImages.folders limits resizing to images whose files are in
+ *   certain folders, as glob patterns relative to the site's folder. For example,
  *   "blog*" then "/**" (written together; see docusaurus.config.js)
  *   resizes images kept in the blogs' folders, and leaves docs and the
  *   static folder alone. The default, ["**"], resizes every image.
@@ -42,7 +42,12 @@
  * Options (all optional), in docusaurus.config.js:
  *   ["./src/plugins/optimizeImages", {
  *     removeLocation: true,
- *     resize: { enabled: false, maxWidth: 1600, quality: 80, include: ["**"] },
+ *     resizeImages: {
+ *       enabled: false,
+ *       folders: ["**"],
+ *       maxWidthPixels: 1600,
+ *       quality: 80, // JPEG and WebP only; PNG stays lossless
+ *     },
  *   }]
  *
  * Docs: https://docusaurus.io/docs/api/plugin-methods/lifecycle-apis#postBuild
@@ -101,7 +106,7 @@ const CONCURRENCY = 4;
 
 const DEFAULT_OPTIONS = {
   removeLocation: true,
-  resize: { enabled: false, maxWidth: 1600, quality: 80, include: ["**"] },
+  resizeImages: { enabled: false, folders: ["**"], maxWidthPixels: 1600, quality: 80 },
 };
 
 /** Where Docusaurus puts the images and files it bundles, in the build folder. */
@@ -109,12 +114,12 @@ const BUNDLED_FOLDERS = ["assets/images/", "assets/files/"];
 
 const OPTIONS_SCHEMA = Joi.object({
   removeLocation: Joi.boolean().default(DEFAULT_OPTIONS.removeLocation),
-  resize: Joi.object({
-    enabled: Joi.boolean().default(DEFAULT_OPTIONS.resize.enabled),
-    maxWidth: Joi.number().integer().min(16).default(DEFAULT_OPTIONS.resize.maxWidth),
-    quality: Joi.number().integer().min(1).max(100).default(DEFAULT_OPTIONS.resize.quality),
-    include: Joi.array().items(Joi.string()).default(DEFAULT_OPTIONS.resize.include),
-  }).default(DEFAULT_OPTIONS.resize),
+  resizeImages: Joi.object({
+    enabled: Joi.boolean().default(DEFAULT_OPTIONS.resizeImages.enabled),
+    folders: Joi.array().items(Joi.string()).default(DEFAULT_OPTIONS.resizeImages.folders),
+    maxWidthPixels: Joi.number().integer().min(16).default(DEFAULT_OPTIONS.resizeImages.maxWidthPixels),
+    quality: Joi.number().integer().min(1).max(100).default(DEFAULT_OPTIONS.resizeImages.quality),
+  }).default(DEFAULT_OPTIONS.resizeImages),
   id: Joi.any(),
 });
 
@@ -176,12 +181,12 @@ async function resized(bytes, format, options) {
   // autoOrient so the width checked is the width shown.
   const shownWidth = (info.orientation || 1) >= 5 ? info.height : info.width;
   const hasMetadata = Boolean(info.exif || info.xmp || info.iptc || info.comments);
-  const tooWide = shownWidth > options.resize.maxWidth;
+  const tooWide = shownWidth > options.resizeImages.maxWidthPixels;
   if (!tooWide && !(options.removeLocation && hasMetadata)) return { bytes, tooWide, hasMetadata };
 
-  let image = sharp(bytes).rotate().resize({ width: options.resize.maxWidth, withoutEnlargement: true });
+  let image = sharp(bytes).rotate().resize({ width: options.resizeImages.maxWidthPixels, withoutEnlargement: true });
   image = options.removeLocation ? image.keepIccProfile() : image.keepMetadata();
-  const { quality } = options.resize;
+  const { quality } = options.resizeImages;
   if (format === "jpeg") image = image.jpeg({ quality, mozjpeg: true });
   else if (format === "webp") image = image.webp({ quality });
   else image = image.png({ compressionLevel: 9 });
@@ -203,7 +208,7 @@ async function resized(bytes, format, options) {
  */
 async function optimize(bytes, options, fullSize = false) {
   const format = sniffType(bytes.toString("latin1"));
-  if (options.resize.enabled && !fullSize && ["jpeg", "png", "webp"].includes(format)) {
+  if (options.resizeImages.enabled && !fullSize && ["jpeg", "png", "webp"].includes(format)) {
     // When sharp can't read it, the cleaner below says why in plainer words.
     const result = await resized(bytes, format, options).catch(() => null);
     // Re-saving can make an image bigger: then the original is kept (and,
@@ -232,9 +237,9 @@ async function optimize(bytes, options, fullSize = false) {
  *     name doesn't ask for full size.
  */
 function shouldResize(source, options) {
-  if (!options.resize.enabled || FULL_SIZE_NAME.test(path.posix.basename(source))) return false;
-  const include = options.resize.include || DEFAULT_OPTIONS.resize.include;
-  return createMatcher(include)(source.replace(/^\.\//, ""));
+  if (!options.resizeImages.enabled || FULL_SIZE_NAME.test(path.posix.basename(source))) return false;
+  const folders = options.resizeImages.folders || DEFAULT_OPTIONS.resizeImages.folders;
+  return createMatcher(folders)(source.replace(/^\.\//, ""));
 }
 
 /**
@@ -253,7 +258,7 @@ function shouldResize(source, options) {
  *     Error: If it can't be read.
  */
 async function processImage(bytes, options, resize, cacheDir) {
-  const settings = JSON.stringify({ removeLocation: options.removeLocation, resize: options.resize, may: resize });
+  const settings = JSON.stringify({ removeLocation: options.removeLocation, resizeImages: options.resizeImages, may: resize });
   const key = createHash("sha256").update(CACHE_VERSION).update(settings).update(bytes).digest("hex");
   const cached = cacheDir && path.join(cacheDir, key);
   if (cached) {
@@ -312,12 +317,12 @@ async function eachLimited(items, limit, task) {
  *     options: The plugin's options.
  *     cacheDir: Where results are kept between builds, or null for none.
  *     log: { warn } for messages.
- *     sources: How to find each image's own file, for resize.include:
+ *     sources: How to find each image's own file, for resizeImages.folders:
  *         { siteDir, staticDirectories, bundled }. siteDir and
  *         staticDirectories (relative to it) find files copied from the
  *         static folders; bundled: true skips resizing files in
  *         BUNDLED_FOLDERS, which were resized while bundling. Without it,
- *         include is matched against paths in the build folder.
+ *         folders is matched against paths in the build folder.
  *
  * Returns:
  *     A promise of counts: { images, resized, cleaned, failed, savedBytes }.
@@ -397,10 +402,10 @@ function optimizeImagesPlugin(context, options) {
   return {
     name: PLUGIN_NAME,
     configureWebpack(config) {
-      if (!options.removeLocation && !options.resize.enabled) return {};
+      if (!options.removeLocation && !options.resizeImages.enabled) return {};
       addCacheDependencies(config, [__filename, require.resolve("./removeLocationLoader"), require.resolve("../utils/removeLocation")]);
       // Resizing only when building the site, so `npm start` stays quick.
-      const loaderOptions = { options: { ...options, resize: { ...options.resize, enabled: options.resize.enabled && config.mode === "production" } }, siteDir: context.siteDir, cacheDir };
+      const loaderOptions = { options: { ...options, resizeImages: { ...options.resizeImages, enabled: options.resizeImages.enabled && config.mode === "production" } }, siteDir: context.siteDir, cacheDir };
       return {
         module: {
           rules: [{ test: /\.(jpe?g|png|webp|gif)$/i, enforce: "pre", use: [{ loader: require.resolve("./removeLocationLoader"), options: loaderOptions }] }],
@@ -408,7 +413,7 @@ function optimizeImagesPlugin(context, options) {
       };
     },
     async postBuild({ outDir }) {
-      if (!options.removeLocation && !options.resize.enabled) return;
+      if (!options.removeLocation && !options.resizeImages.enabled) return;
       const sources = { siteDir: context.siteDir, staticDirectories: context.siteConfig.staticDirectories || ["static"], bundled: true };
       const counts = await optimizeFolder(outDir, options, cacheDir, console, sources);
       const megabytes = ((counts.savedBytes + bundled.savedBytes) / 1e6).toFixed(1);
