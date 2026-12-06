@@ -330,13 +330,18 @@ test("a dry run saves nothing", () => {
   assert.equal(titles(result).at(-1), "Dry run: nothing saved");
 });
 
-// Every byte value, so a file changed anywhere on the way would show.
+// Every byte value, so a file changed anywhere on the way would show. GIFs
+// are saved as they are, so this one must arrive unchanged.
 const ALL_BYTES = Buffer.from(Array.from({ length: 256 }, (unused, index) => index));
-const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), ALL_BYTES]);
 const GIF = Buffer.concat([Buffer.from("GIF89a"), ALL_BYTES]);
-const MP4 = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from("ftypmp42"), ALL_BYTES]);
+// Small files tagged with a made-up location, made with ffmpeg and
+// exiftool; see fixtures/phone-media/README.md.
+const FIXTURES = path.join(__dirname, "fixtures/phone-media");
+const fixture = (name) => fs.readFileSync(path.join(FIXTURES, name));
+const JPEG = fixture("photo.jpg");
+const MP4 = fixture("android.mp4");
 
-test("photos, GIFs and videos: saved byte for byte in the assets folder, in one commit, shown in the post", () => {
+test("photos, GIFs and videos: saved in the assets folder, in one commit, shown in the post", () => {
   const result = run({
     media: [
       { name: "IMG_1.jpg", type: "image/jpeg", bytes: JPEG },
@@ -352,9 +357,8 @@ test("photos, GIFs and videos: saved byte for byte in the assets folder, in one 
   const post = `blog-micro/${today.day}-look-at-this.md`;
   assert.deepEqual(result.saved, [post, `${base}-1.jpg`, `${base}-2.gif`, `${base}-3.mp4`], "one commit with all four files");
   assert.equal(result.requests.filter((request) => request.startsWith("PATCH")).length, 1);
-  assert.ok(result.files[`${base}-1.jpg`].equals(JPEG));
-  assert.ok(result.files[`${base}-2.gif`].equals(GIF));
-  assert.ok(result.files[`${base}-3.mp4`].equals(MP4));
+  assert.ok(result.files[`${base}-2.gif`].equals(GIF), "a GIF arrives byte for byte");
+  assert.equal(result.files[`${base}-3.mp4`].length, MP4.length, "a video keeps its size");
   const body = result.files[post].split("---\n").pop();
   assert.equal(
     body,
@@ -363,8 +367,69 @@ test("photos, GIFs and videos: saved byte for byte in the assets folder, in one 
   );
 });
 
+/**
+ * Posts one file and gives what was saved.
+ *
+ * Args:
+ *     name: The fixture's name.
+ *     type: Its MIME type.
+ *
+ * Returns:
+ *     { saved, original }: the saved file and the original, as Buffers.
+ */
+function postOne(name, type) {
+  const original = fixture(name);
+  const result = run({ media: [{ name, type, bytes: original }], answers: ["Hi", "", "", ""] });
+  assert.equal(result.ended, "finished", name);
+  const saved = result.files[result.saved.find((file) => file.includes("/assets/"))];
+  return { saved, original };
+}
+
+/** Text a location could be written as, in the fixtures: degrees or EXIF's numbers. */
+const LOCATION = /12[.,]3456|12,20\.7|65[.,]4321|\+12\.3456\+065\.4321|Testville|TestPhone/;
+
+test("photos lose their location and other metadata; the picture is unchanged", () => {
+  for (const [name, type] of [["photo.jpg", "image/jpeg"], ["photo.png", "image/png"], ["photo.webp", "image/webp"]]) {
+    const { saved, original } = postOne(name, type);
+    const text = saved.toString("latin1");
+    assert.doesNotMatch(text, LOCATION, `${name}: no location`);
+    assert.doesNotMatch(text, /TestPhone|GPS|xmpmeta/, `${name}: no camera details, GPS or XMP`);
+    assert.ok(saved.length < original.length, `${name}: smaller`);
+  }
+  // The JPEG's picture data (from its first SOS block) is byte for byte the same.
+  const { saved, original } = postOne("photo.jpg", "image/jpeg");
+  const sos = (buffer) => buffer.subarray(buffer.indexOf(Buffer.from([0xff, 0xda])));
+  assert.ok(sos(saved).equals(sos(original)));
+});
+
+test("a JPEG keeps its orientation, in a block holding nothing else", () => {
+  const { saved } = postOne("photo.jpg", "image/jpeg");
+  const exif = saved.indexOf("Exif\0\0");
+  assert.ok(exif > 0, "an EXIF block is kept for the orientation");
+  // Big-endian TIFF, one entry: tag 0x0112 (orientation), SHORT, 1, value 6.
+  assert.deepEqual([...saved.subarray(exif + 6, exif + 30)], [0x4d, 0x4d, 0, 0x2a, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0]);
+});
+
+test("videos lose their location without changing size or layout", () => {
+  for (const name of ["android.mp4", "apple.mov"]) {
+    const { saved, original } = postOne(name, name.endsWith(".mov") ? "video/quicktime" : "video/mp4");
+    assert.equal(saved.length, original.length, `${name}: same size`);
+    assert.doesNotMatch(saved.toString("latin1"), LOCATION, `${name}: no location`);
+    const mdat = (buffer) => buffer.subarray(buffer.indexOf("mdat"));
+    assert.ok(mdat(saved).equals(mdat(original)) || saved.indexOf("mdat") < saved.indexOf("moov"), `${name}: the picture data is untouched`);
+  }
+});
+
+test("a file that can't be checked for location isn't posted", () => {
+  const broken = run({ media: [{ name: "a.jpg", type: "image/jpeg", bytes: Buffer.from([0xff, 0xd8, 0xff, 0xe1, 0x10, 0x00, 1, 2]) }], answers: ["Hi", "", "", ""] });
+  assert.equal(broken.saved.length, 0);
+  assert.match(lastMessage(broken), /couldn't be checked for location data/);
+  const avif = run({ media: [{ name: "a.avif", type: "image/avif", bytes: JPEG }] });
+  assert.match(lastMessage(avif), /AVIF photo, which this script can't check for location data/);
+});
+
 test("media links work from a post in a folder; a photo alone needs no text", () => {
-  const result = run({ media: [{ name: "a.png", type: "", bytes: JPEG }], answers: ["", "", "", ""], settings: { fileName: "{year}/{year}-{month}-{day}-{slug}.md" } });
+  const result = run({ media: [{ name: "a.png", type: "", bytes: fixture("photo.png") }], answers: ["", "", "", ""], settings: { fileName: "{year}/{year}-{month}-{day}-{slug}.md" } });
   assert.equal(result.ended, "finished");
   const post = result.saved.find((file) => file.endsWith(".md"));
   assert.match(post, new RegExp(`^blog-micro/${today.year}/${today.day}-post-\\d{4}\\.md$`));
@@ -407,5 +472,5 @@ test("with media: a taken name asks first; a lost answer isn't saved twice; a fa
 test("a dry run with media shows each file's start, to check it on the phone", () => {
   const result = run({ media: [{ name: "a.jpg", type: "image/jpeg", bytes: JPEG }], settings: { dryRun: true } });
   assert.equal(result.saved.length, 0);
-  assert.match(lastMessage(result), /image\/jpeg, 260 bytes, starts \/9j\/4AABAgME/);
+  assert.match(lastMessage(result), /image\/jpeg, \d+ bytes, starts \/9j\/.*; removed: EXIF \(location, camera, time\), Photoshop\/IPTC, XMP/);
 });

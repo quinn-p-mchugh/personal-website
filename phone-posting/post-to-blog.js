@@ -6,7 +6,8 @@
  * (optionally) a title, tags and whether it's a draft, shows the post for a
  * last check, then saves it as a Markdown file in a GitHub repository
  * through GitHub's API. Photos, GIFs and videos shared to it are saved in
- * the blog's assets folder, in the same commit, and shown in the post. Saving it is what publishes it, if the site is
+ * the blog's assets folder, in the same commit, and shown in the post,
+ * with their location and other metadata removed first. Saving it is what publishes it, if the site is
  * built from that repository (by Vercel, Netlify, GitHub Pages...).
  *
  * Everything you might want to change is in SETTINGS below. Setup and
@@ -202,7 +203,6 @@ const MEDIA_TYPES = {
   "image/jpeg": { extension: "jpg", kind: "photo" },
   "image/png": { extension: "png", kind: "photo" },
   "image/webp": { extension: "webp", kind: "photo" },
-  "image/avif": { extension: "avif", kind: "photo" },
   "image/gif": { extension: "gif", kind: "GIF" },
   "video/mp4": { extension: "mp4", kind: "video" },
   "video/webm": { extension: "webm", kind: "video" },
@@ -212,7 +212,7 @@ const MEDIA_TYPES = {
 
 /** MIME types by file extension, for files shared without one. */
 const EXTENSION_TYPES = {
-  jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", avif: "image/avif", gif: "image/gif",
+  jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif",
   mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime", m4v: "video/x-m4v",
 };
 
@@ -700,9 +700,12 @@ function checkMedia(files, maxMegabytes) {
     const type = mediaType(file);
     if (!type) {
       const heic = /hei[cf]/i.test(`${file.type} ${name}`);
+      const avif = /avif/i.test(`${file.type} ${name}`);
       problems.push(heic
         ? `${name} is a HEIC photo, which browsers can't show. In the camera's settings, choose JPEG (on some phones "Most compatible"), or share it from an app that converts it.`
-        : `${name} isn't a photo, GIF or video the site can show (${file.type || "unknown type"}). These work: JPEG, PNG, WebP, AVIF, GIF, MP4, WebM, MOV.`);
+        : avif
+          ? `${name} is an AVIF photo, which this script can't check for location data. Share it as JPEG, PNG or WebP.`
+          : `${name} isn't a photo, GIF or video the site can show (${file.type || "unknown type"}). These work: JPEG, PNG, WebP, GIF, MP4, WebM, MOV.`);
       return null;
     }
     if (typeof file.size === "number" && file.size > maxMegabytes * 1000000) {
@@ -714,10 +717,347 @@ function checkMedia(files, maxMegabytes) {
   return media;
 }
 
+// -- Removing location and other metadata --
+//
+// Phone photos and videos usually say where they were taken. Before a file
+// leaves the phone, its metadata blocks are cut out; the picture and sound
+// are never re-encoded, so nothing else changes. Files are handled as
+// "binary" text: one character per byte.
+
 /**
- * Reads a shared file's bytes as Base64. The app reads files as text, so
- * it's read as ISO-8859-1, where each byte is one character and nothing is
- * changed, then encoded here.
+ * Reads a whole number from binary text.
+ *
+ * Args:
+ *     data: Binary text.
+ *     index: Where the number starts.
+ *     bytes: 2 or 4.
+ *     little: true for little-endian (least significant byte first).
+ *
+ * Returns:
+ *     The number.
+ */
+function readNumber(data, index, bytes, little) {
+  if (index < 0 || index + bytes > data.length) throw new Error("the file ends early");
+  let value = 0;
+  for (let offset = 0; offset < bytes; offset += 1) {
+    value = value * 256 + data.charCodeAt(index + (little ? bytes - 1 - offset : offset));
+  }
+  return value;
+}
+
+/**
+ * Writes a whole number as binary text.
+ *
+ * Args:
+ *     value: The number.
+ *     bytes: 2 or 4.
+ *     little: true for little-endian.
+ *
+ * Returns:
+ *     Binary text.
+ */
+function writeNumber(value, bytes, little) {
+  const characters = [];
+  for (let offset = bytes - 1; offset >= 0; offset -= 1) characters.push(String.fromCharCode(Math.floor(value / 256 ** offset) % 256));
+  return (little ? characters.reverse() : characters).join("");
+}
+
+/**
+ * Finds a JPEG's orientation in its EXIF block, the one tag kept: without
+ * it, photos taken with the phone turned can show sideways.
+ *
+ * Args:
+ *     exif: The EXIF block's content, starting "Exif\0\0".
+ *
+ * Returns:
+ *     The orientation (1 to 8), or 1 when it isn't there.
+ */
+function exifOrientation(exif) {
+  try {
+    const tiff = 6;
+    const little = exif.slice(tiff, tiff + 2) === "II";
+    const ifd = tiff + readNumber(exif, tiff + 4, 4, little);
+    const count = readNumber(exif, ifd, 2, little);
+    for (let entry = 0; entry < count; entry += 1) {
+      const at = ifd + 2 + entry * 12;
+      if (readNumber(exif, at, 2, little) === 0x0112) {
+        const value = readNumber(exif, at + 8, 2, little);
+        return value >= 1 && value <= 8 ? value : 1;
+      }
+    }
+  } catch (error) {
+    // An unreadable block: no orientation.
+  }
+  return 1;
+}
+
+/**
+ * Removes a JPEG's metadata: EXIF (location, camera, time), XMP and
+ * Photoshop blocks. An orientation other than "upright" is kept, in a new
+ * EXIF block holding nothing else.
+ * Docs: https://www.cipa.jp/std/documents/e/DC-X008-Translation-2019-E.pdf (EXIF)
+ *
+ * Args:
+ *     data: The JPEG, as binary text.
+ *
+ * Returns:
+ *     { data, removed }: the cleaned JPEG, and the names of what was removed.
+ */
+function cleanJpeg(data) {
+  if (data.slice(0, 2) !== "\xff\xd8") throw new Error("it doesn't start like a JPEG");
+  const parts = ["\xff\xd8"];
+  const removed = [];
+  let index = 2;
+  while (index < data.length) {
+    if (data.charCodeAt(index) !== 0xff) throw new Error("a block is out of place");
+    const marker = data.charCodeAt(index + 1);
+    if (marker === 0xff) {
+      index += 1; // padding
+      continue;
+    }
+    if (marker === 0xda || marker === 0xd9) {
+      // The picture itself (and the end): kept as is.
+      parts.push(data.slice(index));
+      break;
+    }
+    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+      parts.push(data.slice(index, index + 2));
+      index += 2;
+      continue;
+    }
+    const length = readNumber(data, index + 2, 2, false);
+    const segment = data.slice(index, index + 2 + length);
+    if (segment.length !== length + 2) throw new Error("the file ends early");
+    const content = segment.slice(4);
+    if (marker === 0xe1 && content.startsWith("Exif\x00")) {
+      removed.push("EXIF (location, camera, time)");
+      const orientation = exifOrientation(content);
+      if (orientation !== 1) {
+        const tiff = "MM\x00\x2a" + writeNumber(8, 4) + writeNumber(1, 2) + writeNumber(0x0112, 2) + writeNumber(3, 2) + writeNumber(1, 4) + writeNumber(orientation, 2) + "\x00\x00" + writeNumber(0, 4);
+        const exif = "Exif\x00\x00" + tiff;
+        parts.push("\xff\xe1" + writeNumber(exif.length + 2, 2) + exif);
+      }
+    } else if (marker === 0xe1 && content.startsWith("http://ns.adobe.com/")) {
+      removed.push("XMP");
+    } else if (marker === 0xed) {
+      removed.push("Photoshop/IPTC");
+    } else {
+      parts.push(segment);
+    }
+    index += 2 + length;
+  }
+  return { data: parts.join(""), removed };
+}
+
+/**
+ * Removes a PNG's metadata: its eXIf chunk, and its text chunks, which
+ * hold XMP and camera details (and never anything the picture needs).
+ * Docs: https://www.w3.org/TR/png-3/#11eXIf
+ *
+ * Args:
+ *     data: The PNG, as binary text.
+ *
+ * Returns:
+ *     { data, removed }.
+ */
+function cleanPng(data) {
+  if (data.slice(0, 8) !== "\x89PNG\r\n\x1a\n") throw new Error("it doesn't start like a PNG");
+  const parts = [data.slice(0, 8)];
+  const removed = [];
+  let index = 8;
+  while (index < data.length) {
+    const length = readNumber(data, index, 4, false);
+    const type = data.slice(index + 4, index + 8);
+    const end = index + 12 + length;
+    if (end > data.length) throw new Error("the file ends early");
+    if (type === "eXIf") removed.push("EXIF (location, camera, time)");
+    else if (/^(tEXt|iTXt|zTXt)$/.test(type)) removed.push("text (XMP, camera)");
+    else parts.push(data.slice(index, end));
+    index = end;
+    if (type === "IEND") break;
+  }
+  return { data: parts.join(""), removed };
+}
+
+/**
+ * Removes a WebP's metadata: its EXIF and XMP chunks, and their flags.
+ * Docs: https://developers.google.com/speed/webp/docs/riff_container
+ *
+ * Args:
+ *     data: The WebP, as binary text.
+ *
+ * Returns:
+ *     { data, removed }.
+ */
+function cleanWebp(data) {
+  if (data.slice(0, 4) !== "RIFF" || data.slice(8, 12) !== "WEBP") throw new Error("it doesn't start like a WebP");
+  const end = Math.min(data.length, 8 + readNumber(data, 4, 4, true));
+  const parts = [];
+  const removed = [];
+  let index = 12;
+  while (index + 8 <= end) {
+    const type = data.slice(index, index + 4);
+    const size = readNumber(data, index + 4, 4, true);
+    const next = index + 8 + size + (size % 2);
+    if (index + 8 + size > end) throw new Error("the file ends early");
+    let chunk = data.slice(index, Math.min(next, end));
+    if (type === "EXIF") removed.push("EXIF (location, camera, time)");
+    else if (type === "XMP ") removed.push("XMP");
+    else {
+      // VP8X's flags say which metadata chunks follow; EXIF is 8, XMP 4.
+      if (type === "VP8X") chunk = chunk.slice(0, 8) + String.fromCharCode(chunk.charCodeAt(8) & ~0x0c) + chunk.slice(9);
+      parts.push(chunk);
+    }
+    index = next;
+  }
+  const body = "WEBP" + parts.join("");
+  return { data: "RIFF" + writeNumber(body.length, 4, true) + body, removed };
+}
+
+/**
+ * Lists the boxes inside part of an MP4 or MOV file.
+ * Docs: https://developer.apple.com/documentation/quicktime-file-format
+ *
+ * Args:
+ *     data: The file, as binary text.
+ *     start: Where the first box starts.
+ *     end: Where the last box ends.
+ *
+ * Returns:
+ *     [{ type, start, end, header }]: header is the size of the box's own
+ *     header (8, or 16 for a 64-bit size).
+ */
+function boxesIn(data, start, end) {
+  const boxes = [];
+  let index = start;
+  while (index + 8 <= end) {
+    let size = readNumber(data, index, 4, false);
+    let header = 8;
+    if (size === 1) {
+      size = readNumber(data, index + 8, 4, false) * 4294967296 + readNumber(data, index + 12, 4, false);
+      header = 16;
+    } else if (size === 0) {
+      size = end - index;
+    }
+    if (size < header || index + size > end) throw new Error("a box is out of place");
+    boxes.push({ type: data.slice(index + 4, index + 8), start: index, end: index + size, header });
+    index += size;
+  }
+  return boxes;
+}
+
+/**
+ * Removes the location from an MP4 or MOV video, without changing its
+ * size or layout: the location boxes are renamed "free" (which players
+ * skip) and filled with zeros. Covers Android's "©xyz", XMP, and Apple's
+ * "com.apple.quicktime.location..." entries.
+ *
+ * Args:
+ *     data: The video, as binary text.
+ *
+ * Returns:
+ *     { data, removed }.
+ */
+function cleanMp4(data) {
+  const changes = []; // [start, end, replacement]
+  const removed = [];
+  const blank = (box, what) => {
+    changes.push([box.start + 4, box.end, "free" + "\x00".repeat(box.end - box.start - 8)]);
+    removed.push(what);
+  };
+  const containers = new Set(["moov", "trak", "mdia", "minf", "udta", "edts", "dinf", "stbl"]);
+  const walk = (boxes) => {
+    for (const box of boxes) {
+      if (box.type === "\xa9xyz") blank(box, "location (©xyz)");
+      else if (box.type === "XMP_" || (box.type === "uuid" && data.slice(box.start + box.header, box.start + box.header + 16) === "\xbe\x7a\xcf\xcb\x97\xa9\x42\xe8\x9c\x71\x99\x94\x91\xe3\xaf\xac")) blank(box, "XMP");
+      else if (box.type === "meta") cleanAppleMeta(box);
+      else if (containers.has(box.type)) walk(boxesIn(data, box.start + box.header, box.end));
+    }
+  };
+  // Apple's metadata: a "keys" list, and an "ilst" whose items are
+  // numbered by key. Location keys are renamed and their values
+  // overwritten with zeros.
+  const cleanAppleMeta = (meta) => {
+    let inside;
+    try {
+      inside = boxesIn(data, meta.start + meta.header, meta.end);
+      if (!inside.some((box) => box.type === "hdlr")) throw new Error("not this layout");
+    } catch (error) {
+      // An ISO "meta" box has 4 more bytes (version and flags) first.
+      inside = boxesIn(data, meta.start + meta.header + 4, meta.end);
+    }
+    const keys = inside.find((box) => box.type === "keys");
+    const list = inside.find((box) => box.type === "ilst");
+    walk(inside.filter((box) => box.type === "udta" || box.type === "XMP_" || box.type === "uuid"));
+    if (!keys || !list) return;
+    const locationKeys = new Set();
+    let at = keys.start + keys.header + 8;
+    for (let number = 1; at + 8 <= keys.end; number += 1) {
+      const size = readNumber(data, at, 4, false);
+      if (size < 8) throw new Error("a key is out of place");
+      if (data.slice(at + 8, at + size).startsWith("com.apple.quicktime.location")) {
+        locationKeys.add(number);
+        // Renamed to a key no app knows, same length, so the zeroed value
+        // isn't read as a location of 0, 0.
+        changes.push([at + 28, at + 36, "xxxxxxxx"]);
+      }
+      at += size;
+    }
+    for (const item of boxesIn(data, list.start + list.header, list.end)) {
+      if (!locationKeys.has(readNumber(data, item.start + 4, 4, false))) continue;
+      for (const value of boxesIn(data, item.start + item.header, item.end)) {
+        if (value.type !== "data" || value.end - value.start <= 16) continue;
+        changes.push([value.start + 16, value.end, "\x00".repeat(value.end - value.start - 16)]);
+      }
+      removed.push("location (Apple)");
+    }
+  };
+  walk(boxesIn(data, 0, data.length).filter((box) => box.type === "moov" || box.type === "uuid" || box.type === "meta"));
+  if (!changes.length) return { data, removed };
+  changes.sort((a, b) => a[0] - b[0]);
+  const parts = [];
+  let index = 0;
+  for (const [start, end, replacement] of changes) {
+    if (start < index) continue; // inside a box already blanked
+    parts.push(data.slice(index, start), replacement);
+    index = end;
+  }
+  parts.push(data.slice(index));
+  return { data: parts.join(""), removed: [...new Set(removed)] };
+}
+
+/**
+ * Removes location and other metadata from a photo or video, by type.
+ * GIFs carry none worth removing, and WebM files from phones don't carry a
+ * location, so they're kept as they are.
+ *
+ * Args:
+ *     data: The file, as binary text.
+ *     item: From checkMedia.
+ *
+ * Returns:
+ *     { data, removed }.
+ *
+ * Raises:
+ *     Error: If the file can't be read as its type, so it's never posted
+ *         with its location by mistake.
+ */
+function removeMetadata(data, item) {
+  try {
+    if (item.mime === "image/jpeg") return cleanJpeg(data);
+    if (item.mime === "image/png") return cleanPng(data);
+    if (item.mime === "image/webp") return cleanWebp(data);
+    if (/^video\/(mp4|quicktime|x-m4v)$/.test(item.mime)) return cleanMp4(data);
+    return { data, removed: [] };
+  } catch (error) {
+    throw new Error(`${item.name} couldn't be checked for location data (${error.message}), so it wasn't posted. Try saving it again from the gallery, or share another copy.`);
+  }
+}
+
+/**
+ * Reads a shared file, removes its location and other metadata, and
+ * gives it as Base64. The app reads files as text, so it's read as
+ * ISO-8859-1, where each byte is one character and nothing is changed.
  * Docs: https://http-shortcuts.rmy.ch/scripting (getDirectory, readFile)
  *
  * Args:
@@ -725,13 +1065,14 @@ function checkMedia(files, maxMegabytes) {
  *     maxMegabytes: The largest file allowed, in megabytes.
  *
  * Returns:
- *     The file's Base64.
+ *     { base64, bytes, removed }: the cleaned file's Base64 and size, and
+ *     the names of what was removed.
  *
  * Raises:
- *     Error: If it can't be read, is too big, or doesn't come through as
- *         bytes (which would save a broken file).
+ *     Error: If it can't be read, is too big, doesn't come through as
+ *         bytes (which would save a broken file), or can't be checked.
  */
-function readMediaBase64(item, maxMegabytes) {
+function readMedia(item, maxMegabytes) {
   let binary;
   try {
     binary = String(getDirectory().readFile(item.id, "ISO-8859-1"));
@@ -745,7 +1086,8 @@ function readMediaBase64(item, maxMegabytes) {
   if (!intact) {
     throw new Error(`${item.name} didn't come through from the app byte for byte, so it would be saved broken. Nothing was saved. Please report this, with the app's version (see README.md).`);
   }
-  return base64FromBinary(binary);
+  const cleaned = removeMetadata(binary, item);
+  return { base64: base64FromBinary(cleaned.data), bytes: cleaned.data.length, removed: [...new Set(cleaned.removed)] };
 }
 
 /**
@@ -1545,13 +1887,14 @@ saveMemory(memory); // remember the list and template for next time
 
 if (SETTINGS.dryRun) {
   const first = postFor(baseSlug);
-  // Each file's start, to check on the phone that files come through intact:
-  // a JPEG's Base64 starts "/9j/", a PNG's "iVBOR", a GIF's "R0lG", an
-  // MP4's usually "AAAA".
+  // Each file's start, to check on the phone that files come through intact
+  // (a JPEG's Base64 starts "/9j/", a PNG's "iVBOR", a GIF's "R0lG", an
+  // MP4's usually "AAAA"), and what was removed from it.
   const checks = media.map((item, index) => {
     try {
-      const base64 = readMediaBase64(item, SETTINGS.maxMediaMB);
-      return `${first.mediaPaths[index]}: ${item.mime}, ${(base64.length * 3) / 4 - (base64.match(/=*$/)[0].length)} bytes, starts ${base64.slice(0, 12)}`;
+      const read = readMedia(item, SETTINGS.maxMediaMB);
+      const removed = read.removed.length ? `removed: ${read.removed.join(", ")}` : "no location or other metadata found";
+      return `${first.mediaPaths[index]}: ${item.mime}, ${read.bytes} bytes, starts ${read.base64.slice(0, 12)}; ${removed}`;
     } catch (error) {
       return error.message;
     }
@@ -1623,7 +1966,7 @@ if (SETTINGS.openPullRequest) {
 const blobs = [];
 for (const item of media) {
   try {
-    blobs.push(uploadBlob(readMediaBase64(item, SETTINGS.maxMediaMB), token));
+    blobs.push(uploadBlob(readMedia(item, SETTINGS.maxMediaMB).base64, token));
   } catch (error) {
     stopUnsaved({ problem: `${item.name} couldn't be sent. ${error.message}` }, "", "", saveBranch);
   }

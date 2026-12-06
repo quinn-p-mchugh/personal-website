@@ -32,6 +32,8 @@ moving on; tap the dialog's button to move on. In a title, lines are joined
 with spaces; in tags, a new line separates tags like a comma does.
    For each photo, GIF and video, it asks for a short description (alt
    text) for people who can't see it. Leave it blank to skip.
+   Before anything is sent, it removes each file's location and other
+   metadata (see "Location and other metadata").
 5. Reads the blog's template (`_template.md` by default) from the repository
    and fills in the title, tags, draft and date. Everything else in the
    template is kept. No template? It uses `defaultFrontMatter` instead.
@@ -209,7 +211,7 @@ needs it.
 - **Photos, GIFs and videos:** select them in the gallery (or any app), tap
   **Share**, then `Post`. They go after the text, in the order shared.
   Photos and GIFs are images; videos get a player. These work: JPEG, PNG,
-  WebP, AVIF, GIF, MP4, WebM and MOV. MOV (QuickTime) doesn't play in every
+  WebP, GIF, MP4, WebM and MOV. MOV (QuickTime) doesn't play in every
   browser, Firefox for one: MP4 is safest.
 - **HEIC photos:** browsers can't show them, so they're refused. In the
   camera's settings, choose JPEG (on some phones "Most compatible").
@@ -219,6 +221,26 @@ needs it.
   upload videos there. Titled posts go out as "Title: link", without media.
 - **Changing or deleting a post:** edit or delete its file on GitHub (the
   GitHub app works). A post already cross-posted must be changed there too.
+
+## Location and other metadata
+
+Phone photos and videos usually record where they were taken. Before a file
+leaves the phone, the script cuts its metadata out. The picture and sound
+aren't re-encoded, so their quality doesn't change.
+
+| File | Removed | Kept |
+|---|---|---|
+| JPEG | EXIF (location, camera, time taken), XMP, Photoshop/IPTC | The orientation, in a new EXIF block holding nothing else, so photos don't show sideways |
+| PNG | EXIF (`eXIf`) and text chunks (XMP, camera details) | Everything the picture needs |
+| WebP | EXIF and XMP | Everything the picture needs |
+| MP4, MOV | Location (Android's `©xyz`, the iPhone's `com.apple.quicktime.location…` entries) and XMP. These are blanked in place, so the file's size and layout don't change. | Everything else, including the date recorded |
+| GIF, WebM | Nothing: they don't carry a location | |
+
+AVIF photos are refused, because the script can't check them. A file whose
+layout it can't read is refused too, rather than posted with its location.
+
+The dry run lists what was removed from each file. Only files posted with
+this script are cleaned: images added from a computer keep their metadata.
 
 ## When something goes wrong
 
@@ -240,8 +262,10 @@ unless it says "Posted" (or "Saved", for drafts).
 | … couldn't be read, and no copy is remembered | GitHub is unreachable and this blog's template hasn't been read before. Try again later. |
 | presetBlog is "…" | Use one of the blog names listed. |
 | … is a HEIC photo | Set the camera to JPEG, or convert the photo, then share it again. |
-| … isn't a photo, GIF or video the site can show | Share a JPEG, PNG, WebP, AVIF, GIF, MP4, WebM or MOV file. |
+| … isn't a photo, GIF or video the site can show | Share a JPEG, PNG, WebP, GIF, MP4, WebM or MOV file. |
 | … over the 25 MB limit | Shrink or trim it first (the gallery's editor can), or raise `maxMediaMB`. |
+| … couldn't be checked for location data | The file's layout is unusual or damaged. Save it again from the gallery (or edit and save it), then share that copy. |
+| … is an AVIF photo | Share it as JPEG, PNG or WebP. |
 | … didn't come through from the app byte for byte | The app handed over a changed file, so nothing was saved. Check the app is version 4.8.0 or newer. |
 | Photos and videos can't be kept for later | The post wasn't saved. Share the media to `Post` again when you're back online; the text is on your clipboard. |
 | … names … are all taken today | Five posts with that name already exist today. Add a title, which names the file. |
