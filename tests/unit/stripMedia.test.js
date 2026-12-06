@@ -71,6 +71,10 @@ test("--check reports a location without changing anything", () => {
   assert.equal(result.status, 1);
   assert.match(result.stderr, /::error file=photo\.webp::photo\.webp still holds a location \(GPS:GPSVersionID.*\)\. Run `node scripts\/strip-media\.js photo\.webp`/);
   assert.ok(fs.readFileSync(path.join(folder, "photo.webp")).equals(before));
+  fs.copyFileSync(path.join(FIXTURES, "photo.jpg"), path.join(folder, "IMG_1.HEIC"));
+  const heic = strip(folder, ["--check", "IMG_1.HEIC"]);
+  assert.equal(heic.status, 1);
+  assert.match(heic.stderr, /::error file=IMG_1\.HEIC::IMG_1\.HEIC is a HEIC photo, which browsers can't show/);
 });
 
 test("the hook cleans what's committed, skips keep-location files, and stops bad files", () => {

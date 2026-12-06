@@ -14,8 +14,9 @@
  *       files that aren't what their name says.
  *
  *   node scripts/strip-media.js --check file1.jpg ...
- *       Changes nothing; fails if any file still holds a location or can't
- *       be read. Run by the "Check media for location" workflow.
+ *       Changes nothing; fails if any file still holds a location, can't
+ *       be read, or is a HEIC photo. Run by the "Check media for location"
+ *       workflow.
  *
  * Files marked keep-location in .gitattributes (the test files, which need
  * their made-up location) are left alone. WebM files are only checked:
@@ -110,6 +111,10 @@ function check(exiftool, files) {
     return files.length;
   }
   let failed = 0;
+  for (const file of files.filter((name) => /\.(heic|heif)$/i.test(name))) {
+    console.error(`::error file=${file}::${file} is a HEIC photo, which browsers can't show. Convert it to JPEG and commit that instead.`);
+    failed++;
+  }
   for (const tags of found) {
     const file = tags.SourceFile;
     const error = tags["ExifTool:Error"];

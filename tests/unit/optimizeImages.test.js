@@ -207,3 +207,13 @@ test("images named .full keep their full size, and still lose their location", a
   assert.ok((await sharp(full).raw().toBuffer()).equals(await sharp(photo).raw().toBuffer()), "not re-saved");
   assert.equal((await sharp(fs.readFileSync(path.join(folder, "assets/images/big-1a2b3c4d.jpg"))).metadata()).width, 1600);
 });
+
+test("resizing on: an image that isn't too wide is cleaned without being re-saved", async () => {
+  const photo = await widePhoto(1200, 800);
+  const folder = buildFolder({ "blog/a.jpg": photo });
+  const counts = await optimizeFolder(folder, RESIZE_ON, null, quiet);
+  assert.equal(counts.resized, 0);
+  const after = fs.readFileSync(path.join(folder, "blog/a.jpg"));
+  assert.doesNotMatch(after.toString("latin1"), LOCATION);
+  assert.ok((await sharp(after).raw().toBuffer()).equals(await sharp(photo).raw().toBuffer()), "same pixels: not re-saved");
+});

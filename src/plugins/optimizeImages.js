@@ -1,34 +1,32 @@
 /**
- * Cleans, and optionally shrinks, every image in the built site, wherever it
- * came from: a blog post, a doc, the static folder, the phone posting button.
+ * Cleans, and optionally shrinks, every .jpg, .jpeg, .png, .webp and .gif
+ * image in the built site, wherever it came from: a blog post, a doc, the
+ * static folder, the phone posting button.
  *
- * After the build, for each .jpg, .jpeg, .png, .webp and .gif file in the
- * build folder:
  * - removeLocation (on by default): removes location and other hidden
- *   details (camera, time, comments, editing history) without touching the
- *   picture itself, using src/utils/removeLocation.js. Orientation and
- *   color profiles are kept, so photos look the same.
+ *   details (camera, time, comments, editing history) without re-saving the
+ *   picture, using src/utils/removeLocation.js. Orientation and color
+ *   profiles are kept, so photos look the same.
  * - resizeImages (off by default): makes JPEG, PNG and WebP images wider
- *   than maxWidthPixels that wide, in the same format and at the same address. JPEG
- *   and WebP are saved at the given quality; PNG stays lossless. A resized
- *   copy is only used when it is smaller than the original. GIFs and
- *   animated images are never resized (that would freeze or break them).
- *   Nor are images named with ".full" before the ending (sunset.full.jpg;
- *   Docusaurus keeps it in the built name, sunset.full-1a2b3c4d.jpg), for
- *   pictures that should keep their full size and quality.
- *   resizeImages.folders limits resizing to images whose files are in
- *   certain folders, as glob patterns relative to the site's folder. For example,
- *   "blog*" then "/**" (written together; see docusaurus.config.js)
- *   resizes images kept in the blogs' folders, and leaves docs and the
- *   static folder alone. The default, ["**"], resizes every image.
+ *   than maxWidthPixels that wide, in the same format and at the same
+ *   address. JPEG and WebP are saved at the given quality; PNG stays
+ *   lossless. A resized copy is only used when it's smaller than the
+ *   original. Never resized:
+ *   - GIFs and animated images (that would freeze or break them);
+ *   - images named with ".full" before the ending (sunset.full.jpg;
+ *     Docusaurus keeps it in the built name, sunset.full-1a2b3c4d.jpg);
+ *   - images whose files aren't in resizeImages.folders: glob patterns
+ *     relative to the site's folder. The default, ["**"], is every folder;
+ *     this site's docusaurus.config.js lists only the blogs' folders.
  *   With removeLocation on, resized images keep only their color profile.
  *
- * Images that are part of pages (posts, docs, components) are handled while
- * the site is bundled (src/plugins/removeLocationLoader.js), where each
- * image's own file and folder are still known; this also reaches the small
- * images Docusaurus writes straight into pages. The step after the build
- * handles the rest (the static folder, files other plugins make), and
- * cleans everything once more.
+ * When: images that are part of pages (posts, docs, components) are handled
+ * while the site is bundled (src/plugins/removeLocationLoader.js), where
+ * each image's own file is still known; this also reaches the small images
+ * Docusaurus writes straight into pages. After the build, every image in
+ * the build folder is cleaned once more, and those that didn't go through
+ * the bundler (the static folder, files other plugins make) are resized.
+ * `npm start` cleans images but doesn't resize them.
  *
  * This is a safety net and a size saver, not the main privacy guard: the
  * repository is public, so location has to be gone before a file is
@@ -37,7 +35,8 @@
  * Files that can't be read (for example a cut-off PNG) are left as they are,
  * with a warning in the build log. Results are kept in
  * node_modules/.cache/optimize-images, so later builds only work on new or
- * changed images.
+ * changed images. It's never emptied by itself; delete the folder to
+ * reclaim the space.
  *
  * Options (all optional), in docusaurus.config.js:
  *   ["./src/plugins/optimizeImages", {
@@ -171,8 +170,11 @@ function isAnimatedPng(bytes) {
  *     options: The plugin's options.
  *
  * Returns:
- *     A promise of the new contents, or null if the image is animated or
- *     sharp can't read it.
+ *     A promise of { bytes, tooWide, hasMetadata }, or null if the image
+ *     isn't too wide or is animated.
+ *
+ * Raises:
+ *     Error: If sharp can't read it.
  */
 async function resized(bytes, format, options) {
   const sharp = require("sharp");
@@ -182,7 +184,8 @@ async function resized(bytes, format, options) {
   const shownWidth = (info.orientation || 1) >= 5 ? info.height : info.width;
   const hasMetadata = Boolean(info.exif || info.xmp || info.iptc || info.comments);
   const tooWide = shownWidth > options.resizeImages.maxWidthPixels;
-  if (!tooWide && !(options.removeLocation && hasMetadata)) return { bytes, tooWide, hasMetadata };
+  // Not too wide: left for the lossless cleaner, rather than re-saved.
+  if (!tooWide) return null;
 
   let image = sharp(bytes).rotate().resize({ width: options.resizeImages.maxWidthPixels, withoutEnlargement: true });
   image = options.removeLocation ? image.keepIccProfile() : image.keepMetadata();
@@ -213,9 +216,9 @@ async function optimize(bytes, options, fullSize = false) {
     const result = await resized(bytes, format, options).catch(() => null);
     // Re-saving can make an image bigger: then the original is kept (and,
     // below, cleaned without re-saving).
-    if (result && result.bytes !== bytes && result.bytes.length < bytes.length) {
+    if (result && result.bytes.length < bytes.length) {
       const removed = options.removeLocation && result.hasMetadata ? ["hidden details"] : [];
-      return { bytes: result.bytes, resized: result.tooWide, removed };
+      return { bytes: result.bytes, resized: true, removed };
     }
   }
   if (!options.removeLocation) return { bytes, resized: false, removed: [] };
@@ -364,10 +367,10 @@ async function optimizeFolder(outDir, options, cacheDir, log = console, sources 
  */
 async function mayResize(name, options, sources) {
   for (const folder of sources.staticDirectories || []) {
-    const source = path.join(folder, name);
+    const source = path.resolve(sources.siteDir, folder, name);
     try {
-      await fs.access(path.resolve(sources.siteDir, source));
-      return shouldResize(source.split(path.sep).join("/"), options);
+      await fs.access(source);
+      return shouldResize(path.relative(sources.siteDir, source).split(path.sep).join("/"), options);
     } catch {
       // Not from this folder.
     }

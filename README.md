@@ -31,7 +31,8 @@ Needs [Node.js](https://nodejs.org/) 22 or newer (the site itself builds on
   "Cross-post to Mastodon and Bluesky" workflow.
 - **Posting from an Android phone:** `phone-posting/` (see its README).
 - **Checks on every pull request:** `.github/workflows/` (site, links,
-  writing, cross-posting code, location in photos and videos).
+  writing, cross-posting code, the site's own code, location in photos and
+  videos).
 
 ## Photos and location
 

@@ -1,0 +1,68 @@
+# Runs the site's own unit tests (tests/unit/) whenever the code they cover
+# changes: the phone posting script, the image plugins, the location
+# cleaner, the commit hook's script and the blog helpers.
+#
+# Run the same tests locally with: npm run test:unit
+# (Node 22 or newer: ExifTool's package needs it.)
+#
+# GitHub Actions docs: https://docs.github.com/actions
+
+name: Test site code
+
+on:
+  pull_request:
+    # Keep both lists the same.
+    paths:
+      - ".github/workflows/test-site-code.yml"
+      - "tests/unit/**"
+      - "src/plugins/**"
+      - "src/utils/**"
+      - "scripts/**"
+      - "phone-posting/**"
+      - "docusaurus.config.js"
+      - "package.json"
+      - "package-lock.json"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/test-site-code.yml"
+      - "tests/unit/**"
+      - "src/plugins/**"
+      - "src/utils/**"
+      - "scripts/**"
+      - "phone-posting/**"
+      - "docusaurus.config.js"
+      - "package.json"
+      - "package-lock.json"
+  # "Run workflow" button on the Actions tab.
+  workflow_dispatch:
+
+# Read-only: the tests change nothing.
+# Docs: https://docs.github.com/actions/security-for-github-actions/security-guides/automatic-token-authentication
+permissions:
+  contents: read
+
+concurrency:
+  group: test-site-code-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Actions are pinned to an exact commit; the comment says which release.
+      - name: Get the repository's files
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - name: Set up Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install the site's packages
+        run: npm ci --no-audit --no-fund
+
+      - name: Run the tests
+        run: npm run test:unit

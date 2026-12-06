@@ -101,7 +101,7 @@ jobs:
           else
             base="$(git merge-base origin/main HEAD 2>/dev/null || git rev-list --max-parents=0 HEAD | tail -n 1)"
           fi
-          git diff --name-only --diff-filter=AM -z "$base" HEAD \
+          git diff --name-only --diff-filter=ACMR -z "$base" HEAD \
             | grep -zEi '\.(jpe?g|png|webp|gif|avif|heic|heif|mp4|m4v|mov|webm)$' \
             > changed.txt || true
           if [ ! -s changed.txt ]; then
