@@ -32,6 +32,10 @@ moving on; tap the dialog's button to move on. In a title, lines are joined
 with spaces; in tags, a new line separates tags like a comma does.
    For each photo, GIF and video, it asks for a short description (alt
    text) for people who can't see it. Leave it blank to skip.
+   With JPEG, PNG or WebP photos, it asks once whether the site should
+   shrink them to 1600 pixels wide (the default button) or keep them at full
+   size and quality, which names them like `...-1.full.jpg` (see
+   `fullSizePhotos`).
    Before anything is sent, it removes each file's location and other
    metadata (see "Location and other metadata").
 5. Reads the blog's template (`_template.md` by default) from the repository
@@ -163,6 +167,7 @@ All in `SETTINGS` at the top of the script; each is explained there.
 | `maxMediaMB` | `25` | The largest file allowed. The phone holds a file in memory a few times over while sending it, and every file stays in the repository's history for good. |
 | `maxMediaFiles` | `20` | The most files one post can have. |
 | `askDescriptions` | on | Ask for a description (alt text) of each photo, GIF and video. |
+| `fullSizePhotos` | `ask` | Whether photos keep their full size on the site: `ask` once per post with photos, `never` (the site shrinks them, no question), or `always`. Full-size photos are named `.full` (like `...-1.full.jpg`). |
 | `removeLocation` | on | Remove each file's location and other metadata before it's sent (see "Location and other metadata"). Off posts files exactly as they are, location included. |
 | `commitMessage` | `Post "{slug}" to {blog} from my phone` | The commit message. |
 | `tokenVariable`, `sharedTextVariable`, `memoryVariable` | as in step 3 | The app variables' names. |

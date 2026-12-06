@@ -134,3 +134,19 @@ test("while bundling, images are cleaned before Docusaurus writes small ones int
   const broken = photo.subarray(0, 50);
   assert.equal(loader(broken), broken, "unreadable: passed on for the build step to report");
 });
+
+test("images named .full keep their full size, and still lose their location", async () => {
+  const { FULL_SIZE_NAME } = require("../../src/plugins/optimizeImages");
+  for (const name of ["sunset.full.jpg", "sunset.full-1a2b3c4d.jpg", "a.FULL.PNG"]) assert.match(name, FULL_SIZE_NAME);
+  for (const name of ["full.jpg", "sunset-full.jpg", "sunset.fuller.jpg"]) assert.doesNotMatch(name, FULL_SIZE_NAME);
+  const photo = await widePhoto(3000, 2000);
+  const folder = buildFolder({ "assets/images/big.full-1a2b3c4d.jpg": photo, "assets/images/big-1a2b3c4d.jpg": photo });
+  const cache = fs.mkdtempSync(path.join(os.tmpdir(), "optimize-images-cache-"));
+  const counts = await optimizeFolder(folder, RESIZE_ON, cache, quiet);
+  assert.equal(counts.resized, 1, "the same picture is cached apart under each name");
+  const full = fs.readFileSync(path.join(folder, "assets/images/big.full-1a2b3c4d.jpg"));
+  assert.equal((await sharp(full).metadata()).width, 3000);
+  assert.doesNotMatch(full.toString("latin1"), LOCATION);
+  assert.ok((await sharp(full).raw().toBuffer()).equals(await sharp(photo).raw().toBuffer()), "not re-saved");
+  assert.equal((await sharp(fs.readFileSync(path.join(folder, "assets/images/big-1a2b3c4d.jpg"))).metadata()).width, 1600);
+});

@@ -160,6 +160,15 @@ const SETTINGS = {
    */
   askDescriptions: true,
   /**
+   * Whether photos keep their full size and quality on the site. The
+   * site's build shrinks photos wider than 1600 pixels, except files named
+   * like name.full.jpg. "ask": ask once for each post with JPEG, PNG or
+   * WebP photos; "never": let the site shrink them, without asking;
+   * "always": keep them all full size. (GIFs and videos are never shrunk,
+   * and location is removed either way.)
+   */
+  fullSizePhotos: "ask",
+  /**
    * Remove each photo's and video's location and other metadata (camera,
    * time taken, XMP) before it leaves the phone, without re-encoding it.
    * Turning this off posts files as they are, location included.
@@ -188,7 +197,7 @@ const SETTINGS = {
  * Settings for single blogs, by folder, overriding SETTINGS for that blog:
  * templateFile, whenNoTemplate, defaultFrontMatter, fileName,
  * fields, dateFormat, askTitle, askTags, askDraft, mediaFolder,
- * askDescriptions. Example:
+ * askDescriptions, fullSizePhotos. Example:
  *   "blog-ideas": { templateFile: "idea-template.md", askTags: false },
  */
 const BLOG_SETTINGS = {};
@@ -1343,7 +1352,8 @@ function mediaMarkdown(item, link) {
 function placeMedia(media, blog, settings, postPath, slug, time) {
   const folder = `${blog.folder}/${String(settings.mediaFolder || "assets").replace(/^\/+|\/+$/g, "")}`;
   const postFolder = postPath.split("/").slice(0, -1).join("/");
-  const paths = media.map((item, index) => `${folder}/${time.dayOnly}-${slug}-${index + 1}.${item.extension}`);
+  // ".full" tells the site's build not to shrink the photo.
+  const paths = media.map((item, index) => `${folder}/${time.dayOnly}-${slug}-${index + 1}${item.fullSize ? ".full" : ""}.${item.extension}`);
   const markdown = media.map((item, index) => mediaMarkdown(item, relativeLink(postFolder, paths[index])));
   return { paths, markdown };
 }
@@ -1898,7 +1908,7 @@ function findBlog(blogs, name) {
  *     The merged settings.
  */
 function settingsFor(blog) {
-  const keys = ["templateFile", "whenNoTemplate", "defaultFrontMatter", "fileName", "fields", "dateFormat", "timestampFields", "askTitle", "askTags", "askDraft", "escapeMdx", "mediaFolder", "askDescriptions"];
+  const keys = ["templateFile", "whenNoTemplate", "defaultFrontMatter", "fileName", "fields", "dateFormat", "timestampFields", "askTitle", "askTags", "askDraft", "escapeMdx", "mediaFolder", "askDescriptions", "fullSizePhotos"];
   const merged = {};
   for (const key of keys) {
     const own = blog[key];
@@ -2057,6 +2067,17 @@ if (settings.askDraft) {
 media.forEach((item, index) => {
   const which = media.length > 1 ? ` ${index + 1} of ${media.length}` : "";
   item.description = settings.askDescriptions ? oneLine(ask(`Describe the ${item.kind}${which} (${item.name}) for people who can't see it, or leave blank`, "")) : "";
+});
+const photos = media.filter((item) => item.kind === "photo");
+let fullSize = settings.fullSizePhotos === "always";
+if (photos.length && settings.fullSizePhotos !== "always" && settings.fullSizePhotos !== "never") {
+  const these = photos.length === 1 ? "the photo" : `the ${photos.length} photos`;
+  const size = choose(`Let the site shrink ${these} to 1600 pixels wide, or keep full size and quality?`, "Photo size", ["Shrink for the web", "Keep full size"]);
+  if (size === -1) abort();
+  fullSize = size === 1;
+}
+photos.forEach((item) => {
+  item.fullSize = fullSize;
 });
 
 // 4. Build the file from the blog's template.

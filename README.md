@@ -71,7 +71,11 @@ metadata (location, camera, time, comments), keeping orientation and color.
    shrinks images wider than 1,600 pixels (JPEG and WebP at quality 80; PNG
    stays lossless; GIFs and animations aren't resized). Both are options:
    location removal is on by default, resizing is off by default and turned
-   on in `docusaurus.config.js`. Results are cached in
+   on in `docusaurus.config.js`. To keep an image at full size and quality,
+   put `.full` before its ending (`sunset.full.jpg`); it's still cleaned,
+   just not resized. The phone posting button asks about this for each post
+   with photos. (Cross-posted copies are still shrunk to fit Bluesky's 2 MB
+   limit; the image on your site isn't.) Results are cached in
    `node_modules/.cache/optimize-images`. Small images that Docusaurus
    writes into the page itself are cleaned while the site is bundled
    ([`src/plugins/removeLocationLoader.js`](src/plugins/removeLocationLoader.js)).

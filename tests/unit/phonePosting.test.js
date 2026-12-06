@@ -513,3 +513,29 @@ test("more files than maxMediaFiles are refused before anything is asked", () =>
   assert.match(lastMessage(result), /That's 21 files; a post can have at most 20/);
   assert.equal(result.dialogs.length, 1);
 });
+
+test("fullSizePhotos: asks once per post with photos; full-size photos are named .full", () => {
+  const photo = { name: "a.jpg", type: "image/jpeg", bytes: JPEG };
+  const asked = run({ media: [photo, { ...photo, name: "b.jpg" }], answers: ["Hi", "", "", "", ""], buttons: ["button2"] });
+  const questions = asked.dialogs.filter((dialog) => dialog.title === "Photo size");
+  assert.equal(questions.length, 1);
+  assert.match(questions[0].message, /shrink the 2 photos to 1600 pixels wide, or keep full size/);
+  const paths = asked.saved.filter((file) => file.includes("/assets/"));
+  assert.equal(paths.length, 2);
+  for (const file of paths) assert.match(file, /-\d\.full\.jpg$/);
+  assert.match(asked.files[asked.saved[0]], /!\[\]\(\.\/assets\/.*-1\.full\.jpg\)/);
+
+  const shrunk = run({ media: [photo], answers: ["Hi", "", "", ""] });
+  assert.match(shrunk.saved.find((file) => file.includes("/assets/")), /-1\.jpg$/, "the first button lets the site shrink it");
+
+  const never = run({ media: [photo], answers: ["Hi", "", "", ""], settings: { fullSizePhotos: "never" } });
+  assert.equal(never.dialogs.filter((dialog) => dialog.title === "Photo size").length, 0);
+  const always = run({ media: [photo], answers: ["Hi", "", "", ""], settings: { fullSizePhotos: "always" } });
+  assert.match(always.saved.find((file) => file.includes("/assets/")), /\.full\.jpg$/);
+
+  const gifOnly = run({ media: [{ name: "a.gif", type: "image/gif", bytes: GIF }], answers: ["Hi", "", "", ""] });
+  assert.equal(gifOnly.dialogs.filter((dialog) => dialog.title === "Photo size").length, 0, "GIFs are never shrunk: no question");
+
+  const cancelled = run({ media: [photo], answers: ["Hi", "", "", ""], buttons: ["cancel"] });
+  assert.equal(cancelled.saved.length, 0);
+});

@@ -13,6 +13,9 @@
  *   and WebP are saved at the given quality; PNG stays lossless. A resized
  *   copy is only used when it is smaller than the original. GIFs and
  *   animated images are never resized (that would freeze or break them).
+ *   Nor are images named with ".full" before the ending (sunset.full.jpg;
+ *   Docusaurus keeps it in the built name, sunset.full-1a2b3c4d.jpg), for
+ *   pictures that should keep their full size and quality.
  *   With removeLocation on, resized images keep only their color profile.
  *
  * With removeLocation on, images are also cleaned while the site is
@@ -54,6 +57,12 @@ const EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".webp", ".gif"]);
 
 /** Folders in the build folder left alone: the cross-post plugin's copies. */
 const SKIPPED_FOLDERS = new Set(["crosspost-images"]);
+
+/**
+ * Names of images kept full size: ".full" before the ending, maybe followed
+ * by the hash Docusaurus adds (sunset.full.jpg, sunset.full-1a2b3c4d.jpg).
+ */
+const FULL_SIZE_NAME = /\.full(-[0-9a-f]+)?\.[a-z0-9]+$/i;
 
 /** How many images are worked on at once. */
 const CONCURRENCY = 4;
@@ -149,15 +158,16 @@ async function resized(bytes, format, options) {
  * Args:
  *     bytes: The image's contents.
  *     options: The plugin's options.
+ *     fullSize: true to never resize it (only clean it).
  *
  * Returns:
  *     A promise of { bytes, resized, removed }: the new contents (the same
  *     Buffer when nothing changes), whether it was resized, and what was
  *     removed.
  */
-async function optimize(bytes, options) {
+async function optimize(bytes, options, fullSize = false) {
   const format = sniffType(bytes.toString("latin1"));
-  if (options.resize.enabled && ["jpeg", "png", "webp"].includes(format)) {
+  if (options.resize.enabled && !fullSize && ["jpeg", "png", "webp"].includes(format)) {
     // When sharp can't read it, the cleaner below says why in plainer words.
     const result = await resized(bytes, format, options).catch(() => null);
     // Re-saving can make an image bigger: then the original is kept (and,
@@ -224,7 +234,8 @@ async function optimizeFolder(outDir, options, cacheDir, log = console) {
     counts.images++;
     const name = path.relative(outDir, file);
     const bytes = await fs.readFile(file);
-    const key = createHash("sha256").update(CACHE_VERSION).update(settings).update(bytes).digest("hex");
+    const fullSize = FULL_SIZE_NAME.test(path.basename(file));
+    const key = createHash("sha256").update(CACHE_VERSION).update(settings).update(String(fullSize)).update(bytes).digest("hex");
     const cached = cacheDir && path.join(cacheDir, key);
     let result;
     try {
@@ -232,7 +243,7 @@ async function optimizeFolder(outDir, options, cacheDir, log = console) {
       result = { ...kept, bytes: kept.same ? bytes : await fs.readFile(cached) };
     } catch {
       try {
-        result = await optimize(bytes, options);
+        result = await optimize(bytes, options, fullSize);
       } catch (error) {
         counts.failed++;
         log.warn(`[${PLUGIN_NAME}] ${name} ${error.message}; left as it is.`);
@@ -289,3 +300,4 @@ optimizeImagesPlugin.validateOptions = ({ validate, options }) => validate(OPTIO
 module.exports = optimizeImagesPlugin;
 module.exports.optimizeFolder = optimizeFolder;
 module.exports.DEFAULT_OPTIONS = DEFAULT_OPTIONS;
+module.exports.FULL_SIZE_NAME = FULL_SIZE_NAME;
