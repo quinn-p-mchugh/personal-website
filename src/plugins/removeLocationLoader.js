@@ -1,26 +1,35 @@
 /**
- * A webpack loader that removes location and other hidden details from an
- * image as the site is bundled, before Docusaurus either writes it into a
- * page (images under 10 KB) or copies it to the build folder. Added by
- * src/plugins/optimizeImages.js when its removeLocation option is on.
+ * A webpack loader for images that are part of the site's pages: it removes
+ * location and other hidden details, and (when building, with resizing on)
+ * shrinks wide images, before Docusaurus either writes the image into a page
+ * (images under 10 KB) or copies it to the build folder. Added by
+ * src/plugins/optimizeImages.js, which does the work; here, each image's own
+ * file is still known, so resize.include can choose images by folder.
  *
  * It runs before every other loader ("pre"), which Docusaurus's own
  * markdown image loading still lets through. A file it can't read is passed
  * on unchanged; the build step after it warns about it.
  *
+ * Options (set by optimizeImages.js): { options, siteDir, cacheDir }.
+ *
  * Docs: https://webpack.js.org/api/loaders/#raw-loader
  *       https://webpack.js.org/configuration/module/#ruleenforce
  */
-const { removeLocation } = require("../utils/removeLocation");
+const path = require("node:path");
 
 module.exports = function removeLocationLoader(source) {
-  try {
-    const result = removeLocation(source.toString("latin1"));
-    if (result.removed.length) return Buffer.from(result.data, "latin1");
-  } catch {
+  const callback = this.async();
+  const { processImage, shouldResize, countBundled } = require("./optimizeImages");
+  const { options, siteDir, cacheDir } = this.getOptions();
+  const file = path.relative(siteDir, this.resourcePath).split(path.sep).join("/");
+  processImage(source, options, shouldResize(file, options), cacheDir).then(
+    (result) => {
+      countBundled(this.resourcePath, source.length, result);
+      callback(null, result.bytes);
+    },
     // Left for the build step to report.
-  }
-  return source;
+    () => callback(null, source),
+  );
 };
 
 module.exports.raw = true;

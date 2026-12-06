@@ -271,12 +271,15 @@ const config = {
     "./src/plugins/blogList",
     // Removes location and other hidden details from every image in the
     // built site, and shrinks images wider than 1600 pixels. Resizing is
-    // off unless turned on here. See src/plugins/optimizeImages.js.
+    // off unless turned on here; here it's only for images kept in the
+    // blogs' folders (blog/, blog-micro/...), not docs or static/. Images
+    // named like sunset.full.jpg are never resized.
+    // See src/plugins/optimizeImages.js.
     [
       "./src/plugins/optimizeImages",
       {
         removeLocation: true,
-        resize: { enabled: true, maxWidth: 1600, quality: 80 },
+        resize: { enabled: true, maxWidth: 1600, quality: 80, include: ["blog*/**"] },
       },
     ],
     // Old addresses that now live somewhere else, so existing links keep

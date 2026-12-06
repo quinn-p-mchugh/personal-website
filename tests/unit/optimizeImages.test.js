@@ -120,19 +120,76 @@ test("exiftool agrees: no location left (skipped without exiftool)", async (t) =
   assert.equal(output.trim(), "");
 });
 
-test("while bundling, images are cleaned before Docusaurus writes small ones into pages", () => {
-  const plugin = require("../../src/plugins/optimizeImages");
+/** Runs the bundling loader on an image, as the bundler would. */
+function runLoader(bytes, resourcePath, loaderOptions) {
   const loader = require("../../src/plugins/removeLocationLoader");
-  const on = plugin({ siteDir: "." }, DEFAULT_OPTIONS).configureWebpack();
-  assert.equal(on.module.rules[0].enforce, "pre", "runs even for Docusaurus's own image loading");
-  assert.ok(on.module.rules[0].test.test("a.JPG"));
-  assert.deepEqual(plugin({ siteDir: "." }, { ...DEFAULT_OPTIONS, removeLocation: false }).configureWebpack(), {});
+  return new Promise((resolve, reject) => {
+    loader.call(
+      {
+        resourcePath,
+        getOptions: () => loaderOptions,
+        async: () => (error, result) => (error ? reject(error) : resolve(result)),
+      },
+      bytes,
+    );
+  });
+}
+
+test("while bundling, images are cleaned (and resized when building) before Docusaurus writes small ones into pages", async () => {
+  const plugin = require("../../src/plugins/optimizeImages");
+  const site = fs.mkdtempSync(path.join(os.tmpdir(), "optimize-images-site-"));
+  const config = (mode) => ({ mode, experiments: { cache: { buildDependencies: [] } } });
+  const built = config("production");
+  const on = plugin({ siteDir: site, siteConfig: {} }, RESIZE_ON).configureWebpack(built);
+  const rule = on.module.rules[0];
+  assert.equal(rule.enforce, "pre", "runs even for Docusaurus's own image loading");
+  assert.ok(rule.test.test("a.JPG"));
+  assert.ok(built.experiments.cache.buildDependencies.some((file) => file.endsWith("removeLocationLoader.js")), "changing the plugin clears the bundler's cache");
+  assert.equal(rule.use[0].options.options.resize.enabled, true);
+  const dev = plugin({ siteDir: site, siteConfig: {} }, RESIZE_ON).configureWebpack(config("development"));
+  assert.equal(dev.module.rules[0].use[0].options.options.resize.enabled, false, "npm start doesn't resize");
+  assert.deepEqual(plugin({ siteDir: site, siteConfig: {} }, { removeLocation: false, resize: DEFAULT_OPTIONS.resize }).configureWebpack(config("production")), {});
+
+  const loaderOptions = rule.use[0].options;
   const photo = fs.readFileSync(path.join(FIXTURES, "photo.jpg"));
-  assert.doesNotMatch(loader(photo).toString("latin1"), LOCATION);
+  assert.doesNotMatch((await runLoader(photo, path.join(site, "docs/a.jpg"), loaderOptions)).toString("latin1"), LOCATION);
   const gif = fs.readFileSync(path.join(FIXTURES, "animated.gif"));
-  assert.equal(loader(gif), gif, "nothing to remove: passed on as it is");
+  assert.equal(await runLoader(gif, path.join(site, "a.gif"), loaderOptions), gif, "nothing to remove: passed on as it is");
   const broken = photo.subarray(0, 50);
-  assert.equal(loader(broken), broken, "unreadable: passed on for the build step to report");
+  assert.equal(await runLoader(broken, path.join(site, "a.jpg"), loaderOptions), broken, "unreadable: passed on for the build step to report");
+  const wide = await widePhoto(3000, 2000);
+  assert.equal((await sharp(await runLoader(wide, path.join(site, "blog/assets/a.jpg"), loaderOptions)).metadata()).width, 1600);
+});
+
+test("resize.include: only images kept in the chosen folders are resized", async () => {
+  const plugin = require("../../src/plugins/optimizeImages");
+  const { shouldResize } = plugin;
+  const blogsOnly = { removeLocation: true, resize: { ...RESIZE_ON.resize, include: ["blog*/**"] } };
+  assert.equal(shouldResize("blog/assets/a.jpg", blogsOnly), true);
+  assert.equal(shouldResize("blog-micro/2026/a.png", blogsOnly), true);
+  assert.equal(shouldResize("docs/assets/a.jpg", blogsOnly), false);
+  assert.equal(shouldResize("static/img/a.jpg", blogsOnly), false);
+  assert.equal(shouldResize("blog/assets/a.full.jpg", blogsOnly), false, ".full still wins");
+  assert.equal(shouldResize("docs/a.jpg", RESIZE_ON), true, "the default includes everything");
+  assert.equal(shouldResize("blog/a.jpg", { ...blogsOnly, resize: { ...blogsOnly.resize, enabled: false } }), false);
+
+  // In the build: bundled images were done while bundling; static files
+  // are matched by their place in the static folder.
+  const site = fs.mkdtempSync(path.join(os.tmpdir(), "optimize-images-site-"));
+  const photo = await widePhoto(3000, 2000);
+  fs.mkdirSync(path.join(site, "static/img"), { recursive: true });
+  fs.writeFileSync(path.join(site, "static/img/header.jpg"), photo);
+  const staticBlogs = { ...blogsOnly, resize: { ...blogsOnly.resize, include: ["blog*/**", "static/blog/**"] } };
+  const folder = buildFolder({ "img/header.jpg": photo, "blog/photo.jpg": photo, "assets/images/a-1a2b3c4d.jpg": photo });
+  fs.mkdirSync(path.join(site, "static/blog"), { recursive: true });
+  fs.writeFileSync(path.join(site, "static/blog/photo.jpg"), photo);
+  const sources = { siteDir: site, staticDirectories: ["static"], bundled: true };
+  await optimizeFolder(folder, staticBlogs, null, quiet, sources);
+  const width = async (name) => (await sharp(fs.readFileSync(path.join(folder, name))).metadata()).width;
+  assert.equal(await width("img/header.jpg"), 3000, "static/img isn't included");
+  assert.equal(await width("blog/photo.jpg"), 1600, "static/blog is");
+  assert.equal(await width("assets/images/a-1a2b3c4d.jpg"), 3000, "bundled: already decided while bundling");
+  assert.doesNotMatch(fs.readFileSync(path.join(folder, "img/header.jpg")).toString("latin1"), LOCATION, "still cleaned");
 });
 
 test("images named .full keep their full size, and still lose their location", async () => {
