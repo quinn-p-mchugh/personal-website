@@ -30,4 +30,38 @@ Needs [Node.js](https://nodejs.org/) 20 or newer.
   "Cross-post to Mastodon and Bluesky" workflow.
 - **Posting from an Android phone:** `phone-posting/` (see its README).
 - **Checks on every pull request:** `.github/workflows/` (site, links,
-  writing, cross-posting code).
+  writing, cross-posting code, location in photos and videos).
+
+## Photos and location
+
+This repository is public, so a photo's location would be public too. Four
+things keep it out, all using
+[`src/utils/removeLocation.js`](src/utils/removeLocation.js), which removes
+metadata without re-saving the picture:
+
+1. **The phone posting button** cleans files before sending them
+   (`phone-posting/`, setting `removeLocation`).
+2. **A pre-commit hook** cleans photos, GIFs and videos as you commit them
+   ([`.githooks/pre-commit`](.githooks/pre-commit), running
+   [`scripts/clean-media.js`](scripts/clean-media.js)). `npm ci` or
+   `npm install` turns it on. It stops a commit with a HEIC, AVIF or damaged
+   file, saying what to do.
+   - Clean files by hand: `npm run clean-media -- path/to/photo.jpg folder/`
+   - Turn the hook off here: `git config hooks.removeLocation false`; skip it
+     once: `git commit --no-verify`.
+   - Leave some files alone: mark them `keep-location` in
+     [`.gitattributes`](.gitattributes), like the test files.
+3. **The "Check media for location" workflow** flags changed media that
+   still has metadata, such as files uploaded on GitHub's website or app,
+   which the hook can't reach. By then the file is already public, so remove
+   the location from the history too if it matters. To make it block merges,
+   add it as a required check in the branch rules.
+4. **The build** ([`src/plugins/optimizeImages.js`](src/plugins/optimizeImages.js))
+   cleans every image in the built site again, wherever it came from, and
+   shrinks images wider than 1,600 pixels (JPEG and WebP at quality 80; PNG
+   stays lossless; GIFs and animations aren't resized). Both are options:
+   location removal is on by default, resizing is off by default and turned
+   on in `docusaurus.config.js`. Results are cached in
+   `node_modules/.cache/optimize-images`. Small images that Docusaurus
+   writes into the page itself are cleaned while the site is bundled
+   ([`src/plugins/removeLocationLoader.js`](src/plugins/removeLocationLoader.js)).

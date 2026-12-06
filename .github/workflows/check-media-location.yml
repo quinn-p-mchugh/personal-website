@@ -1,0 +1,109 @@
+# Checks that photos, GIFs and videos added or changed in a push or pull
+# request have no location or other hidden details left in them, using
+# scripts/clean-media.js (the same code as the pre-commit hook and the
+# phone posting button).
+#
+# This is the backstop for files that skipped the pre-commit hook, like
+# uploads through GitHub's website or app. It can only warn: once pushed,
+# a file's location is already in the public history. To fix a flagged
+# file, run on your computer:
+#   node scripts/clean-media.js path/to/file.jpg
+# and commit the result. Files marked keep-location in .gitattributes are
+# skipped.
+#
+# To make a failed check block merging into main, add it as a required
+# status check in the repository's branch rules:
+# https://docs.github.com/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#require-status-checks-to-pass-before-merging
+
+name: Check media for location
+
+on:
+  push:
+    paths:
+      - "**.jpg"
+      - "**.jpeg"
+      - "**.JPG"
+      - "**.JPEG"
+      - "**.png"
+      - "**.PNG"
+      - "**.webp"
+      - "**.gif"
+      - "**.avif"
+      - "**.heic"
+      - "**.HEIC"
+      - "**.mp4"
+      - "**.MP4"
+      - "**.m4v"
+      - "**.mov"
+      - "**.MOV"
+      - "**.webm"
+  pull_request:
+    paths:
+      - "**.jpg"
+      - "**.jpeg"
+      - "**.JPG"
+      - "**.JPEG"
+      - "**.png"
+      - "**.PNG"
+      - "**.webp"
+      - "**.gif"
+      - "**.avif"
+      - "**.heic"
+      - "**.HEIC"
+      - "**.mp4"
+      - "**.MP4"
+      - "**.m4v"
+      - "**.mov"
+      - "**.MOV"
+      - "**.webm"
+
+# Only reads the files.
+# Docs: https://docs.github.com/actions/security-for-github-actions/security-guides/automatic-token-authentication
+permissions:
+  contents: read
+
+concurrency:
+  group: check-media-location-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Actions are pinned to an exact commit; the comment says which release.
+      - name: Get the repository's files
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0 # full history, to see what changed
+
+      - name: Set up Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22
+
+      # Compares with the pull request's base branch, or with the branch as
+      # it was before the push (or with main, for a new branch).
+      - name: Check the changed photos and videos
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then
+            base="origin/${BASE_REF}"
+          elif [ -n "$BEFORE" ] && ! echo "$BEFORE" | grep -q '^0*$' && git cat-file -e "$BEFORE" 2>/dev/null; then
+            base="$BEFORE"
+          else
+            base="$(git merge-base origin/main HEAD 2>/dev/null || git rev-list --max-parents=0 HEAD | tail -n 1)"
+          fi
+          git diff --name-only --diff-filter=AM -z "$base" HEAD \
+            | grep -zEi '\.(jpe?g|png|webp|gif|avif|heic|heif|mp4|m4v|mov|webm)$' \
+            > changed.txt || true
+          if [ ! -s changed.txt ]; then
+            echo "No photos or videos changed."
+            exit 0
+          fi
+          echo "Checking:"
+          tr '\0' '\n' < changed.txt | sed 's/^/  /'
+          xargs -0 node scripts/clean-media.js --check < changed.txt

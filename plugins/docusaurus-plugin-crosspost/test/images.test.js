@@ -11,7 +11,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import sharp from "sharp";
-import { MAX_ALT_CHARACTERS, dataUrlBytes, imageSource, shrinkImage, socialAltText, socialPhotos } from "../src/images.js";
+import { MAX_ALT_CHARACTERS, dataUrlBytes, imageSource, shrinkImage, socialAltText, socialPhotos, withoutHiddenDetails } from "../src/images.js";
 import { normalizeOptions } from "../src/options.js";
 
 const SITE = "https://example.com";
@@ -186,4 +186,17 @@ test("dataUrlBytes reads base64 and plain data: addresses", () => {
   assert.equal(dataUrlBytes("data:image/png;base64,aGk=").toString(), "hi");
   assert.equal(dataUrlBytes("data:image/svg+xml,%3Csvg%3E").toString(), "<svg>");
   assert.equal(dataUrlBytes("data:text/plain,hi"), null);
+});
+
+test("a data: photo's copy loses its location; one without details is copied as it is", async () => {
+  const plain = await sharp({ create: { width: 8, height: 8, channels: 3, background: "#000" } }).jpeg().toBuffer();
+  const tagged = await sharp(plain).withExif({ IFD0: { Make: "TestPhone" }, IFD3: { GPSLatitudeRef: "N" } }).jpeg().toBuffer();
+  assert.ok((await sharp(tagged).metadata()).exif);
+  const cleaned = await withoutHiddenDetails(tagged, await sharp(tagged).metadata());
+  assert.equal((await sharp(cleaned).metadata()).exif, undefined);
+  assert.doesNotMatch(cleaned.toString("latin1"), /TestPhone/);
+  assert.equal(await withoutHiddenDetails(plain, await sharp(plain).metadata()), plain);
+  const { result } = await quietly(() => socialPhotos([img(`data:image/jpeg;base64,${tagged.toString("base64")}`, "Inline")], pageUrl, settings, context));
+  const copy = fs.readFileSync(path.join(outDir, new URL(result[0].url).pathname));
+  assert.doesNotMatch(copy.toString("latin1"), /TestPhone/);
 });

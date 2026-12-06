@@ -33,7 +33,8 @@ const TEMPLATE = "---\ntitle: \"\"\n#slug:\ntags: []\nauthors: qmchugh\nhide_tab
  *         a fake failure or null; loseFirstAnswer: save the first file
  *         but answer with a network error; media: shared files, each
  *         { name, type, bytes (a Buffer), size? }; misread: readFile
- *         returns text that isn't the file's bytes }.
+ *         returns text that isn't the file's bytes; moveBranchOnce:
+ *         someone else saves to the branch just before the post }.
  *
  * Returns:
  *     { ended, dialogs, saved, files, variables, requests, opened }.
@@ -116,6 +117,10 @@ function run(options = {}) {
         return ok({ sha }, 201);
       }
       if (method === "PATCH" && rest.startsWith("/git/refs/heads/")) {
+        if (options.moveBranchOnce && !git.moved) {
+          git.moved = true;
+          git.head = "commit-from-someone-else";
+        }
         if (git.commits[body.sha].parents[0] !== git.head) return fail(422, '{"message":"Update is not a fast forward"}');
         git.head = body.sha;
         for (const entry of git.trees[git.commits[body.sha].tree]) {
@@ -330,16 +335,14 @@ test("a dry run saves nothing", () => {
   assert.equal(titles(result).at(-1), "Dry run: nothing saved");
 });
 
-// Every byte value, so a file changed anywhere on the way would show. GIFs
-// are saved as they are, so this one must arrive unchanged.
-const ALL_BYTES = Buffer.from(Array.from({ length: 256 }, (unused, index) => index));
-const GIF = Buffer.concat([Buffer.from("GIF89a"), ALL_BYTES]);
 // Small files tagged with a made-up location, made with ffmpeg and
 // exiftool; see fixtures/phone-media/README.md.
 const FIXTURES = path.join(__dirname, "fixtures/phone-media");
 const fixture = (name) => fs.readFileSync(path.join(FIXTURES, name));
 const JPEG = fixture("photo.jpg");
 const MP4 = fixture("android.mp4");
+// An animated GIF with nothing to remove, so it must arrive byte for byte.
+const GIF = fixture("animated.gif");
 
 test("photos, GIFs and videos: saved in the assets folder, in one commit, shown in the post", () => {
   const result = run({
@@ -423,9 +426,11 @@ test("videos lose their location without changing size or layout", () => {
 test("a file that can't be checked for location isn't posted", () => {
   const broken = run({ media: [{ name: "a.jpg", type: "image/jpeg", bytes: Buffer.from([0xff, 0xd8, 0xff, 0xe1, 0x10, 0x00, 1, 2]) }], answers: ["Hi", "", "", ""] });
   assert.equal(broken.saved.length, 0);
-  assert.match(lastMessage(broken), /couldn't be checked for location data/);
+  assert.match(lastMessage(broken), /a\.jpg couldn't be checked for location data \(the file ends early\), so it wasn't posted/);
   const avif = run({ media: [{ name: "a.avif", type: "image/avif", bytes: JPEG }] });
   assert.match(lastMessage(avif), /AVIF photo, which this script can't check for location data/);
+  const heic = run({ media: [{ name: "a.jpg", type: "image/jpeg", bytes: Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from("ftypheic"), Buffer.alloc(16)]) }], answers: ["Hi", "", "", ""] });
+  assert.match(lastMessage(heic), /a\.jpg is a HEIC\/HEIF photo, which browsers can't show/, "the bytes decide, not the name");
 });
 
 test("media links work from a post in a folder; a photo alone needs no text", () => {
@@ -461,8 +466,12 @@ test("with media: a taken name asks first; a lost answer isn't saved twice; a fa
   const lost = run({ media, loseFirstAnswer: true });
   assert.equal(lost.requests.filter((request) => request.startsWith("PATCH")).length, 1, "not sent again");
   assert.equal(titles(lost).at(-1), "Posted");
-  const moved = run({ media, failures: (request) => (request.method === "PATCH" && request.requests.filter((line) => line.startsWith("PATCH")).length === 1 ? { status: "httpError", response: { statusCode: 422, body: "not a fast forward" } } : null) });
+  const moved = run({ media, moveBranchOnce: true });
   assert.equal(titles(moved).at(-1), "Posted", "the branch moved on: tried again on top of it");
+  assert.equal(moved.requests.filter((request) => request.startsWith("PATCH")).length, 2);
+  const blocked = run({ media, failures: (request) => (request.method === "PATCH" ? { status: "httpError", response: { statusCode: 422, body: "protected branch" } } : null) });
+  assert.equal(blocked.requests.filter((request) => request.startsWith("PATCH")).length, 1, "a refusal that isn't a race isn't retried");
+  assert.match(lastMessage(blocked), /wouldn't add the post to main \(protected branch\)\. If the branch is protected, set openPullRequest/);
   const offline = run({ media, failures: (request) => (request.method === "PATCH" ? { status: "networkError", networkError: "no connection" } : null) });
   assert.equal(offline.saved.length, 0);
   assert.match(lastMessage(offline), /Photos and videos can't be kept for later: share them to Post again/);
@@ -473,4 +482,34 @@ test("a dry run with media shows each file's start, to check it on the phone", (
   const result = run({ media: [{ name: "a.jpg", type: "image/jpeg", bytes: JPEG }], settings: { dryRun: true } });
   assert.equal(result.saved.length, 0);
   assert.match(lastMessage(result), /image\/jpeg, \d+ bytes, starts \/9j\/.*; removed: EXIF \(location, camera, time\), Photoshop\/IPTC, XMP/);
+});
+
+test("the phone script's cleaning code is an exact copy of src/utils/removeLocation.js's", () => {
+  const block = (text) => text.slice(text.indexOf("// BEGIN removeLocation"), text.indexOf("// END removeLocation"));
+  const shared = block(fs.readFileSync(path.join(__dirname, "../../src/utils/removeLocation.js"), "utf8"));
+  assert.ok(shared.length > 1000);
+  assert.equal(block(SCRIPT), shared, "copy the block from src/utils/removeLocation.js into the phone script");
+});
+
+test("a motion photo loses its hidden extra (and its location); a photo shared as a GIF is cleaned as a photo", () => {
+  const motion = run({ media: [{ name: "PXL_MP.jpg", type: "image/jpeg", bytes: Buffer.concat([JPEG, JPEG]) }], answers: ["Hi", "", "", ""] });
+  const saved = motion.files[motion.saved.find((file) => file.includes("/assets/"))];
+  assert.doesNotMatch(saved.toString("latin1"), LOCATION);
+  assert.ok(saved.length < JPEG.length, "only the first picture is kept");
+  const mislabelled = run({ media: [{ name: "a.gif", type: "image/gif", bytes: JPEG }], answers: ["Hi", "", "", ""] });
+  const asPhoto = mislabelled.saved.find((file) => file.includes("/assets/"));
+  assert.match(asPhoto, /-1\.jpg$/, "named by what it really is");
+  assert.doesNotMatch(mislabelled.files[asPhoto].toString("latin1"), LOCATION);
+  assert.match(mislabelled.files[mislabelled.saved[0]], /!\[\]\(\.\/assets\/.*-1\.jpg\)/);
+});
+
+test("removeLocation off: files are posted as they are", () => {
+  const { files, saved } = run({ media: [{ name: "a.jpg", type: "image/jpeg", bytes: JPEG }], answers: ["Hi", "", "", ""], settings: { removeLocation: false } });
+  assert.ok(files[saved.find((file) => file.includes("/assets/"))].equals(JPEG));
+});
+
+test("more files than maxMediaFiles are refused before anything is asked", () => {
+  const result = run({ media: Array.from({ length: 21 }, (unused, index) => ({ name: `${index}.gif`, type: "image/gif", bytes: GIF })) });
+  assert.match(lastMessage(result), /That's 21 files; a post can have at most 20/);
+  assert.equal(result.dialogs.length, 1);
 });

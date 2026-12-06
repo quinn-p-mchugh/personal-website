@@ -1,0 +1,20 @@
+#!/bin/sh
+# Removes location and other hidden details from photos, GIFs and videos
+# before they're committed, since this repository is public. See
+# scripts/clean-media.js.
+#
+# Set up by `npm install` (scripts/install-git-hooks.js). Turn it off for
+# this repository with:  git config hooks.removeLocation false
+# Skip it for one commit with:  git commit --no-verify
+
+if [ "$(git config --bool hooks.removeLocation)" = "false" ]; then
+  exit 0
+fi
+
+if ! command -v node >/dev/null 2>&1; then
+  echo "pre-commit: Node.js isn't installed, so photos and videos can't be checked for location." >&2
+  echo "Install Node.js, or commit with --no-verify if this commit has no photos or videos." >&2
+  exit 1
+fi
+
+exec node "$(git rev-parse --show-toplevel)/scripts/clean-media.js" --staged

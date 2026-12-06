@@ -161,7 +161,9 @@ All in `SETTINGS` at the top of the script; each is explained there.
 | `escapeMdx` | on | Keeps `{`, `}`, `<` and lines starting `import`/`export` from breaking the site's build (see "Formatting"). |
 | `mediaFolder` | `assets` | Where shared photos, GIFs and videos are saved, inside the blog's folder. |
 | `maxMediaMB` | `25` | The largest file allowed. The phone holds a file in memory a few times over while sending it, and every file stays in the repository's history for good. |
+| `maxMediaFiles` | `20` | The most files one post can have. |
 | `askDescriptions` | on | Ask for a description (alt text) of each photo, GIF and video. |
+| `removeLocation` | on | Remove each file's location and other metadata before it's sent (see "Location and other metadata"). Off posts files exactly as they are, location included. |
 | `commitMessage` | `Post "{slug}" to {blog} from my phone` | The commit message. |
 | `tokenVariable`, `sharedTextVariable`, `memoryVariable` | as in step 3 | The app variables' names. |
 | `dryRun` | `false` | Show the file without saving it. |
@@ -224,23 +226,36 @@ needs it.
 
 ## Location and other metadata
 
-Phone photos and videos usually record where they were taken. Before a file
-leaves the phone, the script cuts its metadata out. The picture and sound
+Phone photos and videos usually record where they were taken, and this
+repository is public. So before a file leaves the phone, the script cuts its
+metadata out (`removeLocation`, on by default). The picture and sound
 aren't re-encoded, so their quality doesn't change.
 
-| File | Removed | Kept |
+It works from a list of what to keep, not what to remove, so a location
+stored somewhere unexpected goes too. And it goes by what a file really is,
+not its name: a JPEG named `.gif` is cleaned as a JPEG and saved as `.jpg`.
+
+| File | Kept | Removed |
 |---|---|---|
-| JPEG | EXIF (location, camera, time taken), XMP, Photoshop/IPTC | The orientation, in a new EXIF block holding nothing else, so photos don't show sideways |
-| PNG | EXIF (`eXIf`) and text chunks (XMP, camera details) | Everything the picture needs |
-| WebP | EXIF and XMP | Everything the picture needs |
-| MP4, MOV | Location (Android's `©xyz`, the iPhone's `com.apple.quicktime.location…` entries) and XMP. These are blanked in place, so the file's size and layout don't change. | Everything else, including the date recorded |
-| GIF, WebM | Nothing: they don't carry a location | |
+| JPEG | The picture, its color profile, and the orientation (in a new EXIF block holding nothing else, so photos don't show sideways) | Everything else: EXIF (location, camera, time taken), XMP, Photoshop/IPTC, comments, and anything after the picture, like the short video in a "motion photo" |
+| PNG | The picture, and chunks that say how to show it (color, transparency, animation) | Everything else: EXIF, text (XMP, camera details), times |
+| WebP | The picture, its animation and color profile | Everything else: EXIF, XMP |
+| GIF | The frames and the looping setting | Comments, XMP and other application data |
+| MP4, MOV | Everything else, including the date recorded | The details boxes (`udta`, `meta`), which hold Android's `©xyz` and the iPhone's `com.apple.quicktime.location…` location, the 3GPP `loci` box, and XMP. They're blanked in place, so the file's size and layout don't change. |
+| WebM | Everything | Nothing: WebM files from phones don't carry a location |
 
-AVIF photos are refused, because the script can't check them. A file whose
-layout it can't read is refused too, rather than posted with its location.
+HEIC and AVIF files are refused, since the script can't check them (and
+browsers can't show HEIC). A file whose layout it can't read is refused too,
+rather than posted with its location.
 
-The dry run lists what was removed from each file. Only files posted with
-this script are cleaned: images added from a computer keep their metadata.
+The dry run lists what was removed from each file.
+
+The same code ([`src/utils/removeLocation.js`](../src/utils/removeLocation.js),
+copied into the script between `BEGIN removeLocation` and `END
+removeLocation`) also cleans media added from a computer (the pre-commit
+hook) and every image in the built site; see "Photos and location" in the
+[main README](../README.md#photos-and-location). After changing the shared
+file, copy its block into the script again; a test checks they match.
 
 ## When something goes wrong
 
@@ -261,10 +276,11 @@ unless it says "Posted" (or "Saved", for drafts).
 | … doesn't exist, and whenNoTemplate is "stop" | Add the template, or set `whenNoTemplate: "default"`. |
 | … couldn't be read, and no copy is remembered | GitHub is unreachable and this blog's template hasn't been read before. Try again later. |
 | presetBlog is "…" | Use one of the blog names listed. |
-| … is a HEIC photo | Set the camera to JPEG, or convert the photo, then share it again. |
+| … is a HEIC photo, or a HEIC/HEIF photo | Set the camera to JPEG, or convert the photo, then share it again. |
 | … isn't a photo, GIF or video the site can show | Share a JPEG, PNG, WebP, GIF, MP4, WebM or MOV file. |
 | … over the 25 MB limit | Shrink or trim it first (the gallery's editor can), or raise `maxMediaMB`. |
-| … couldn't be checked for location data | The file's layout is unusual or damaged. Save it again from the gallery (or edit and save it), then share that copy. |
+| … couldn't be checked for location data, or isn't a photo, GIF or video that can be | The file's layout is unusual or damaged, or it isn't what its name says. Save it again from the gallery (or edit and save it), then share that copy. |
+| That's … files; a post can have at most 20 | Split them over two posts, or raise `maxMediaFiles`. |
 | … is an AVIF photo | Share it as JPEG, PNG or WebP. |
 | … didn't come through from the app byte for byte | The app handed over a changed file, so nothing was saved. Check the app is version 4.8.0 or newer. |
 | Photos and videos can't be kept for later | The post wasn't saved. Share the media to `Post` again when you're back online; the text is on your clipboard. |
@@ -276,7 +292,10 @@ variable with the script editor's variable button where the script reads it
 shortcut uses it.
 
 If the app waits a long time on a bad connection, look for a timeout in
-the shortcut's settings and shorten it.
+the shortcut's settings and shorten it. Big videos are the other way
+around: sending 25 MB over a slow connection can take minutes, so if they
+fail with a timeout, raise it. (Untested: how long the app waits by
+default, and how a phone copes with several 25 MB files at once.)
 
 ## Changing it
 

@@ -269,6 +269,16 @@ const config = {
     // Publishes /blogs.json, the list of blogs, for the phone posting
     // button (phone-posting/). See src/plugins/blogList.js.
     "./src/plugins/blogList",
+    // Removes location and other hidden details from every image in the
+    // built site, and shrinks images wider than 1600 pixels. Resizing is
+    // off unless turned on here. See src/plugins/optimizeImages.js.
+    [
+      "./src/plugins/optimizeImages",
+      {
+        removeLocation: true,
+        resize: { enabled: true, maxWidth: 1600, quality: 80 },
+      },
+    ],
     // Old addresses that now live somewhere else, so existing links keep
     // working. Docs: https://docusaurus.io/docs/api/plugins/@docusaurus/plugin-client-redirects
     [

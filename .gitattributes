@@ -1,0 +1,3 @@
+# Photos and videos the commit hook and the media check leave as they are
+# (scripts/clean-media.js): test files that need their made-up location.
+tests/unit/fixtures/phone-media/** keep-location
