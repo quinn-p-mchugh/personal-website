@@ -257,8 +257,9 @@ export async function shrinkImage(bytes, info, limits) {
  *
  * Returns:
  *     A promise of the address Bridgy should fetch: the original when it
- *     already fits; else a copy in /crosspost-images/ (shrunk, or as is for
- *     an image written into the page, which has no address of its own).
+ *     already fits; else a copy in /crosspost-images/ (shrunk, or, for an
+ *     image written into the page, which has no address of its own, the
+ *     same image without hidden details like location).
  *     null (with a warning) when it can't be used: unreadable, too big with
  *     resizing off, or an animated GIF too big to shrink without freezing it.
  */
@@ -276,7 +277,8 @@ export async function socialImageUrl(source, settings, context) {
   if (fitsAsIs(bytes, info, settings)) {
     if (source.url) return source.url;
     const extension = info.format === "jpeg" ? "jpg" : info.format;
-    return publishCopy(`${sha256(bytes)}.${extension}`, bytes, context);
+    const copy = await withoutHiddenDetails(bytes, info);
+    return publishCopy(`${sha256(copy)}.${extension}`, copy, context);
   }
   if (!settings.shrinkLargeImages) {
     warn(`${label} is too big for Bluesky and images.shrinkLargeImages is off; left out.`);
@@ -292,6 +294,27 @@ export async function socialImageUrl(source, settings, context) {
   const shrunk = cached || (await shrinkImage(bytes, info, settings));
   if (!cached) await saveShrink(name, shrunk, context.cacheDir);
   return publishCopy(`${name}.${shrunk.extension}`, shrunk.bytes, context);
+}
+
+/**
+ * Removes hidden details (like location) from an image written into a page,
+ * before it gets an address of its own in /crosspost-images/. Images with an
+ * address are linked as they are, and shrunk copies have none already.
+ *
+ * Args:
+ *     bytes: The image's file contents.
+ *     info: sharp's metadata for it.
+ *
+ * Returns:
+ *     A promise of the contents: re-saved (turned upright, keeping only its
+ *     color profile) when it had EXIF, XMP or IPTC details; else as it was.
+ *     Animated images are kept as they are, since re-saving could freeze them.
+ */
+export async function withoutHiddenDetails(bytes, info) {
+  if (!(info.exif || info.xmp || info.iptc) || (info.pages || 1) > 1) return bytes;
+  const image = sharp(bytes).rotate().keepIccProfile();
+  if (info.format === "jpeg") return image.jpeg({ quality: QUALITIES[0], mozjpeg: true }).toBuffer();
+  return image.toFormat(info.format).toBuffer();
 }
 
 /**

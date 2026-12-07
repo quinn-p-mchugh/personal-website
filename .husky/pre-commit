@@ -1,0 +1,4 @@
+# Removes location from photos and videos about to be committed
+# (lint-staged runs scripts/strip-media.js on them; see package.json).
+# Skip once with: git commit --no-verify
+npx lint-staged

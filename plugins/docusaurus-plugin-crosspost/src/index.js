@@ -14,7 +14,7 @@
  *   (src/theme/BlogPostItem) and show responses (src/components).
  * - injectHtmlTags: adds the webmention and rel="me" links to every page.
  * - contentLoaded: shares the few settings those components need.
- * - postBuild: adds each post's social text, hashtags and images, and
+ * - postBuild: adds each post's social text, hashtags, images and videos, and
  *   writes crosspost.json (src/postPages.js), using the blogs and posts
  *   Docusaurus loaded.
  * Plugin docs: https://docusaurus.io/docs/api/plugin-methods
@@ -194,7 +194,7 @@ export default function crosspostPlugin(context, options) {
         }
       );
       for (const message of buildWarnings(result)) console.warn(`[${PLUGIN_NAME}] ${message}`);
-      console.log(`[${PLUGIN_NAME}] Prepared ${result.posts} post(s) for cross-posting, with ${result.images} image(s).`);
+      console.log(`[${PLUGIN_NAME}] Prepared ${result.posts} post(s) for cross-posting, with ${result.images} image(s) and ${result.videos} video(s).`);
     },
   };
 }

@@ -109,6 +109,7 @@ async function run(options, plugins, pages, site = {}) {
       text: text ? DomUtils.getInnerHTML(text, { encodeEntities: "utf8" }) : null,
       photos: DomUtils.findAll((el) => el.name === "img", [details]).map((el) => el.attribs.alt),
       categories: DomUtils.findAll((el) => el.name === "data" && el.attribs.class === "p-category", [details]).map((el) => el.attribs.value),
+      videos: DomUtils.findAll((el) => el.name === "data" && el.attribs.class === "u-video", [details]).map((el) => el.attribs.value),
     };
   }
   const manifest = JSON.parse(fs.readFileSync(path.join(outDir, "crosspost.json"), "utf8"));
@@ -136,6 +137,19 @@ test("untitled posts get their text and tag hashtags; titled ones keep Bridgy's 
   assert.deepEqual(additions["/blog/note"].categories, ["Oceans", "Climate"]);
   assert.equal(additions["/blog/article"].text, null, "a plain titled post is left to Bridgy");
   assert.match(additions["/blog/tagged-article"].text, /^<p>Tagged: <a href="https:\/\/example\.com\/blog\/tagged-article">/);
+});
+
+test("untitled posts send their videos as u-video addresses; titled ones and the setting off don't", async () => {
+  const plugins = [blogPlugin(blogOptions, [post("clip"), post("titled-clip", { title: "A clip" })])];
+  const video = '<p>Look</p><video controls="" src="/assets/medias/clip-abc.mp4"></video>';
+  const pages = [["/blog/clip", video], ["/blog/titled-clip", video]];
+  const { additions, result } = await run({}, plugins, pages);
+  assert.deepEqual(additions["/blog/clip"].videos, ["https://example.com/assets/medias/clip-abc.mp4"]);
+  assert.equal(additions["/blog/clip"].text, "<p>Look</p>", "the video isn't in the text");
+  assert.deepEqual(additions["/blog/titled-clip"].videos, [], "a titled post goes out as its link");
+  assert.equal(result.videos, 1);
+  const off = await run({ videos: { enabled: false } }, plugins, pages);
+  assert.deepEqual(off.additions["/blog/clip"].videos, []);
 });
 
 test("excluded tags match the tags-file key, even when Docusaurus dropped a repeated tag", async () => {

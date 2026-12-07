@@ -13,6 +13,7 @@ It uses [Bridgy Publish](https://brid.gy/about#publish), a free, open-source Ind
 | Tags → hashtags | A post's tags are added as hashtags to its Mastodon and Bluesky copies. | `tagsToHashtags` |
 | Hashtags → tags | Hashtags you write in a post become tags on your site. | `hashtagsToTags` |
 | Images | A post's images (up to 4, with alt text) are attached to its copies, shrunk if too big for Bluesky. | `images` |
+| Videos | A post's videos are attached to its Mastodon copy. Bluesky gets a link to the post instead (see below). | `videos` |
 | Responses | Likes, reposts, replies and Bluesky quotes show under each post, with "Reply on" buttons. | `responses`, `webmentionUsername` |
 | Sender | A command (and a ready-to-copy GitHub Actions workflow) that tells Bridgy about new posts once they're live. | none |
 
@@ -98,6 +99,11 @@ Every setting is optional. These are the defaults:
     includeImagesFromOtherSites: true, // download images hosted on other websites while building
     maxFileSizeBytes: 1900000,         // Bluesky refuses images over 2,000,000 bytes
     maxWidthOrHeightPixels: 2000,      // longest side after shrinking
+  },
+
+  // A post's VIDEOS -> videos in its Mastodon copy.
+  videos: {
+    enabled: true,
   },
 
   // How each post's text is written on Mastodon and Bluesky. See below.
@@ -188,6 +194,16 @@ Images are read from the built pages, so Markdown images (`![alt](./photo.jpg)`)
 - **Formats:** photos become JPEG; images with transparency become WebP, which keeps it. Animated images that are too big are left out with a warning, because shrinking would freeze them.
 - **Images from other sites:** downloaded during the build and kept in `node_modules/.cache/docusaurus-plugin-crosspost`. Run `docusaurus clear` to download them again. Downloads use Node's built-in `fetch`, which ignores proxy settings unless [`NODE_USE_ENV_PROXY=1`](https://nodejs.org/api/cli.html#node_use_env_proxy1) is set (Node 22.21 or newer); set it if your build machine reaches the web through a proxy.
 - **Limits:** only the first 4 images are sent (the limit on both networks); the build warns about the rest. Alt text over 1,500 characters is shortened, the limit on most Mastodon servers.
+
+### Videos
+
+Videos are read from the built pages too: any `<video>` with a `src` (or a `<source>` inside it), such as MDX's `<video controls src={require("./clip.mp4").default}></video>`.
+
+- **Which posts:** the same as images: untitled posts, and posts sent with a template.
+- **How:** each video's address is added to the hidden markup as `<data class="u-video" value="...">`, which Bridgy reads as the post's video. Readers' browsers don't load it twice.
+- **Mastodon:** Bridgy's library, [granary](https://github.com/snarfed/granary/blob/main/granary/mastodon.py), uploads videos with the post. Mastodon takes 4 attachments in all; videos come first, then images. Keep videos small: the server sets its own size limit.
+- **Bluesky:** from granary's code, Bridgy doesn't upload videos to Bluesky. The Bluesky copy keeps its text and images, and gets a "[Video]" note with a link to the post. This is read from the code, not yet seen on a live post.
+- **Limits:** the first 4 videos at most. Videos written into the page (`data:` addresses, which Docusaurus uses for files under 10 KB) are left out, because Bridgy can't fetch them.
 
 ## Sending posts to Bridgy
 
@@ -343,7 +359,7 @@ After each build, Docusaurus gives the plugin the list of plugins it loaded, wit
 - **The config file:** `.js`, `.mjs`, `.cjs` or `.ts`, exporting an object, a function or an async function.
 - **Blog settings:** any `path` (even outside the site folder), `routeBasePath` (including `/` for a blog-only site), `include` and `exclude`, `id`, `tags` (a file, `false` or `null`), `onInlineTags`, `processBlogPosts`, `truncateMarker`, feeds and sorting.
 - **Site settings:** any `baseUrl` and [`trailingSlash`](https://docusaurus.io/docs/api/docusaurus-config#trailingSlash) setting (addresses get a trailing slash exactly as Docusaurus's own feeds do), and `markdown.format` of `mdx`, `md` or `detect`.
-- **Posts:** dated or not, any `slug`, Markdown or MDX, images from Markdown, HTML, MDX `require()` or other sites, inline tags or tags-file keys.
+- **Posts:** dated or not, any `slug`, Markdown or MDX, images from Markdown, HTML, MDX `require()` or other sites, videos in `<video>`, inline tags or tags-file keys.
 - **Building from another folder:** `docusaurus build website` from the repository root works; hashtags → tags finds the site from the nearest `docusaurus.config.*`.
 
 Some setups have limits:

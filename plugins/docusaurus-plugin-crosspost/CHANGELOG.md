@@ -5,8 +5,12 @@ All notable changes to this plugin. The format follows [Keep a Changelog](https:
 ## [Unreleased]
 
 ### Added
+- `videos`: a post's `<video>` files are attached to its Mastodon copy through Bridgy, as `u-video`. On by default; `videos: { enabled: false }` turns it off. Bluesky gets a link to the post, since Bridgy doesn't upload videos there.
 - Template files are read by extension: `.txt` as plain text and `.md` as Markdown, with front matter and comments left out of `.md`. Other extensions, including `.mdx`, stop the build.
 - `crosspost: false` in a post's front matter stops the `send` command from posting it, for posts already on Mastodon and Bluesky (like imported ones).
+
+### Fixed
+- Small images written into a page (Docusaurus does this for files under 10 KB) no longer keep their location or other camera details in their `/crosspost-images/` copy.
 
 ## [0.2.0] - 2026-11-25
 

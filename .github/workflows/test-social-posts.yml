@@ -3,7 +3,9 @@
 #
 # What's tested: plugins/docusaurus-plugin-crosspost, with Node's built-in
 # test runner (plugins/docusaurus-plugin-crosspost/test/).
-# Run the same tests locally with: npm test
+# Run the same tests locally with:
+#   npm test --workspace docusaurus-plugin-crosspost
+# The site's own tests run in "Test site code" (test-site-code.yml).
 #
 # GitHub Actions docs: https://docs.github.com/actions
 
@@ -64,4 +66,4 @@ jobs:
         run: npm ci --no-audit --no-fund
 
       - name: Run the tests
-        run: npm test
+        run: npm test --workspace docusaurus-plugin-crosspost
