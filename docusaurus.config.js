@@ -82,7 +82,8 @@ const crosspost = {
 
   // How each post's text is written on Mastodon and Bluesky. The first rule
   // that matches a post wins; posts no rule matches keep the built-in text
-  // (untitled posts in full; titled posts as "Title: link"). Example:
+  // (untitled posts in full; titled posts as "Title: link"). Every blog has
+  // a rule below, so the built-in text is only a fallback. Example:
   //   { appliesTo: { hasTitle: true }, template: "{title}\n———\n{content}\n\n{hashtags}" },
   socialPostTemplates: [
     // Same layout as the posts that came from Micro.blog: the series
@@ -100,6 +101,18 @@ const crosspost = {
     {
       appliesTo: { blogs: ["blog-music"] },
       templateFile: "music.md",
+    },
+    {
+      appliesTo: { blogs: ["blog-micro"] },
+      templateFile: "micro.md",
+    },
+    {
+      appliesTo: { blogs: ["blog-ideas"] },
+      templateFile: "ideas.md",
+    },
+    {
+      appliesTo: { blogs: ["blog"] },
+      templateFile: "blog.md",
     },
   ],
 };
