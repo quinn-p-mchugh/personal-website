@@ -27,8 +27,8 @@ on:
     paths: ["**/*.md", "**/*.mdx"]
 
   # Daily safety net, in case a push run failed (for example, a slow
-  # deploy). Re-sends posts added in the last 3 days; Bridgy skips any it
-  # already published. Time is UTC. GitHub pauses scheduled runs in a
+  # deploy). Re-sends posts added in the last 14 days that have no saved
+  # Mastodon or Bluesky address yet; Bridgy skips any it already published. Time is UTC. GitHub pauses scheduled runs in a
   # repository with no activity for 60 days.
   # Docs: https://docs.github.com/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule
   schedule:
@@ -38,7 +38,7 @@ on:
   workflow_dispatch:
     inputs:
       post_url:
-        description: "One post's live address. Leave blank to send posts added in the last 3 days."
+        description: "One post's live address. Leave blank to send posts from the last 14 days that weren't cross-posted yet."
         required: false
         default: ""
       dry_run:
@@ -98,13 +98,58 @@ jobs:
           POST_URL: ${{ inputs.post_url }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
+          set -euo pipefail
+
+          # True if a file's front matter has no saved Mastodon or Bluesky
+          # address yet: no "syndication:" list with at least one "- " item.
+          not_cross_posted() {
+            awk '
+              NR == 1 && $0 == "---" { inside = 1; next }
+              inside && $0 == "---" { exit }
+              inside && /^syndication[[:space:]]*:/ { list = 1; next }
+              inside && list && /^[[:space:]]+-[[:space:]]*[^[:space:]]/ { found = 1; exit }
+              inside && list && /^[^[:space:]#]/ { list = 0 }
+              END { exit found ? 1 : 0 }
+            ' "$1"
+          }
+
+          # Which files to send:
+          #   - a push: Markdown files it added, plus files it edited that
+          #     haven't been cross-posted yet. So an edit to a post whose
+          #     first send failed tries again, and fails loudly if it still
+          #     can't, instead of passing because nothing was "added".
+          #   - the daily run and a manual run without a post address:
+          #     posts added in the last 14 days that haven't been
+          #     cross-posted yet. 14 days, so an outage at Bridgy shows up
+          #     as two weeks of failed runs before a post drops out.
+          # The command skips files that aren't blog posts, drafts and
+          # posts with "crosspost: false", and says why.
+          files=()
+          if [ -n "$POST_URL" ]; then
+            :
+          elif [ "$EVENT" = "push" ] && ! [[ "$BEFORE" =~ ^0+$ ]]; then
+            while IFS= read -r -d '' file; do files+=("$file"); done < <(
+              git diff -z --name-only --diff-filter=A "$BEFORE" HEAD -- '*.md' '*.mdx'
+            )
+            while IFS= read -r -d '' file; do
+              if [ -f "$file" ] && not_cross_posted "$file"; then files+=("$file"); fi
+            done < <(git diff -z --name-only --diff-filter=MR "$BEFORE" HEAD -- '*.md' '*.mdx')
+          else
+            while IFS= read -r file; do
+              if [ -n "$file" ] && [ -f "$file" ] && not_cross_posted "$file"; then files+=("$file"); fi
+            done < <(git log --since="14 days ago" --diff-filter=A --name-only --pretty=format: -- '*.md' '*.mdx' | sort -u)
+          fi
+
           args=(send --site-url "$SITE_URL")
           if [ -n "$POST_URL" ]; then
             args+=(--url "$POST_URL")
-          elif [ "$EVENT" = "push" ]; then
-            args+=(--added-since "$BEFORE")
+          elif [ "$EVENT" = "push" ] && [[ "$BEFORE" =~ ^0+$ ]]; then
+            : # A brand-new branch has no "before"; send the current commit's files.
+          elif [ ${#files[@]} -eq 0 ]; then
+            echo "No posts waiting to be cross-posted."
+            exit 0
           else
-            args+=(--added-in-last-days 3)
+            for file in "${files[@]}"; do args+=(--file "$file"); done
           fi
           if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); else args+=(--save-syndication); fi
           npx --no docusaurus-plugin-crosspost "${args[@]}"
