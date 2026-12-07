@@ -283,6 +283,57 @@ function writeVariable(name, value) {
 }
 
 /**
+ * Tells whether an app variable exists.
+ *
+ * Args:
+ *     name: The variable's name.
+ *
+ * Returns:
+ *     true when the app has it.
+ */
+function hasVariable(name) {
+  if (!name) return false;
+  try {
+    getVariable(name);
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
+
+/**
+ * Asks before deleting writing for good, and puts its text on the
+ * clipboard as a last copy, in case the tap was a slip.
+ *
+ * Args:
+ *     what: What's deleted, like "this draft".
+ *     text: Its text ("" for none).
+ *
+ * Returns:
+ *     true to delete it.
+ */
+function confirmDelete(what, text) {
+  const copy = text ? "\n\nIts text goes on your clipboard, just in case." : "";
+  if (choose(`Delete ${what}? This can't be undone.${copy}`, "Delete?", ["Delete", "Keep it"]) !== 0) return false;
+  copyText(text);
+  return true;
+}
+
+/**
+ * Puts text on the clipboard, where the app allows it.
+ *
+ * Args:
+ *     text: The text ("" does nothing).
+ */
+function copyText(text) {
+  try {
+    if (text) copyToClipboard(text);
+  } catch (error) {
+    // The clipboard is only a second copy.
+  }
+}
+
+/**
  * Stops the shortcut after showing a message.
  *
  * Args:
@@ -2012,7 +2063,10 @@ const notes = [];
 // 0. A post that couldn't be saved last time: send it first, or let it go.
 if (memory.unsent && memory.unsent.path && memory.unsent.content) {
   const unsent = memory.unsent;
-  const choice = choose(`A post to ${unsent.blog} from ${unsent.when} wasn't saved:\n\n${unsent.preview}`, "Unsent post", ["Send it now", "Discard it"]);
+  let choice;
+  do {
+    choice = choose(`A post to ${unsent.blog} from ${unsent.when} wasn't saved:\n\n${unsent.preview}\n\nPress Back to leave it for later.`, "Unsent post", ["Send it now", "Discard it"]);
+  } while (choice === 1 && !confirmDelete("this unsent post", unsent.preview));
   if (choice === 0) {
     const outcome = saveFile(unsent.path, unsent.content, unsent.message, unsent.branch, token);
     if (outcome !== "saved" && outcome !== "taken") stop(`${outcome.problem}\n\nIt's still kept; try again later.`, "Still not sent");
@@ -2063,11 +2117,16 @@ const kept = memory.draft;
 if (kept && typeof kept === "object" && typeof kept.text === "string") {
   const keptBlog = list.blogs.find((item) => item.folder === kept.folder) || findBlog(list.blogs, kept.blog || "");
   const lines = [`Your draft for ${kept.blog} from ${kept.when}:`, "", shorten(kept.text || kept.title || "(no text yet)", 200)];
-  if (kept.media && !media.length) lines.push("", `It had ${kept.media}, which can't be kept: share them to Post again to add them.`);
+  const keptNames = Array.isArray(kept.mediaNames) ? kept.mediaNames : [];
+  const them = keptNames.length === 1 ? "it" : "them";
+  if (kept.media && !media.length) lines.push("", `It had ${kept.media}, which a draft can't keep: share ${them} to Post again to add ${them}. Descriptions you wrote are kept.`);
   if (sharedText) lines.push("", "Continuing it adds the text you shared to its end.");
   if (!keptBlog) lines.push("", `${kept.blog} isn't in the blog list any more: you'll pick a blog.`);
   lines.push("", "Press Back to leave it for later.");
-  const pick = choose(lines.join("\n"), "Continue your draft?", ["Continue draft", "Discard draft"]);
+  let pick;
+  do {
+    pick = choose(lines.join("\n"), "Continue your draft?", ["Continue draft", "Discard draft"]);
+  } while (pick === 1 && !confirmDelete("this draft", kept.text));
   if (pick === -1) abort();
   if (pick === 0) {
     answers = {
@@ -2075,7 +2134,13 @@ if (kept && typeof kept === "object" && typeof kept.text === "string") {
       title: String(kept.title || ""),
       tags: String(kept.tags || ""),
       hidden: Boolean(kept.hidden),
-      descriptions: Array.isArray(kept.descriptions) ? kept.descriptions : [],
+      // Matched by file name, so photos shared again in another order
+      // keep their own descriptions.
+      descriptions: media.map((item) => {
+        const descriptions = Array.isArray(kept.descriptions) ? kept.descriptions : [];
+        const index = keptNames.indexOf(item.name);
+        return index === -1 ? "" : String(descriptions[index] || "");
+      }),
       fullSize: null,
     };
     blog = keptBlog;
@@ -2143,19 +2208,27 @@ function keepDraft() {
     }
     return true;
   }
-  memory.draft = { blog: blog.label, folder: blog.folder, when: `${time.dayOnly} ${time.hour}:${time.minute}`, media: mediaWords, ...answers };
+  const draft = { blog: blog.label, folder: blog.folder, when: `${time.dayOnly} ${time.hour}:${time.minute}`, media: mediaWords, mediaNames: media.map((item) => item.name), ...answers };
+  // Kept descriptions of files not shared this time stay with their names.
+  const old = memory.draft;
+  if (old && Array.isArray(old.mediaNames) && !media.length && Array.isArray(old.descriptions)) {
+    draft.media = old.media;
+    draft.mediaNames = old.mediaNames;
+    draft.descriptions = old.descriptions;
+  }
+  memory.draft = draft;
   if (saveMemory(memory)) return true;
+  copyText(answers.text);
   if (!warnedDraftNotKept) {
     warnedDraftNotKept = true;
-    try {
-      copyToClipboard(answers.text);
-    } catch (error) {
-      // Nothing more to try.
-    }
-    showDialog(dialogText(`This draft can't be kept if you close the shortcut: it's over ${MAX_VARIABLE_LENGTH} characters, or there's no ${SETTINGS.memoryVariable} variable.\n\nThe text is on your clipboard. To be safe, paste it into a notes app.`), "Draft not kept");
+    const why = hasVariable(SETTINGS.memoryVariable)
+      ? `it's too long to keep (an app variable holds ${MAX_VARIABLE_LENGTH} characters)`
+      : `there's no ${SETTINGS.memoryVariable} variable to keep it in (see README.md, setup step 3)`;
+    showDialog(dialogText(`This post can't be kept as a draft: ${why}. If the shortcut closes, it's lost.\n\nThe text is on your clipboard. To be safe, paste it into a notes app now.`), "Draft not kept");
   }
   return false;
 }
+
 
 /**
  * Asks what to do on Cancel from the post's text (or with no text): keep
@@ -2180,9 +2253,12 @@ function closeWith(pick) {
   if (pick === "Save draft and close") {
     if (!hasWriting()) abort();
     const saved = keepDraft();
-    stop(saved ? "Your draft is saved. Tap Post again to continue it." : "The draft couldn't be kept; its text is on your clipboard.", saved ? "Draft saved" : "Draft not kept");
+    // Shows what was kept: typing since the last OK never reaches the
+    // script, so this is how it's noticed.
+    const what = shorten(answers.text || answers.title || "(no text)", 200);
+    stop(saved ? `Saved, as of your last OK:\n\n${what}\n\nTap Post again to continue it.` : "The draft couldn't be kept. Its text is on your clipboard: paste it into a notes app.", saved ? "Draft saved" : "Draft not kept");
   }
-  if (pick === "Discard draft") {
+  if (pick === "Discard draft" && confirmDelete("this draft", answers.text)) {
     delete memory.draft;
     saveMemory(memory);
     abort();
@@ -2212,7 +2288,7 @@ if (photos.length && answers.fullSize === null) steps.push({ name: "size" });
 function askStep(step) {
   if (step.name === "text") {
     const question = media.length ? `Post to ${blog.label} (with ${mediaWords}; text optional):` : `Post to ${blog.label}:`;
-    const typed = ask(`${question}\n(Cancel to save as a draft or leave)`, answers.text);
+    const typed = ask(`${question}\n(OK saves a draft. Cancel drops typing since your last OK.)`, answers.text);
     if (typed === null) return "back";
     if (!typed && !media.length) {
       leaveMenu("The post has no text");
@@ -2291,6 +2367,19 @@ function answerAll(start) {
 }
 
 /**
+ * Says how many shared files have a description, for the last check.
+ *
+ * Returns:
+ *     Like "Described: 1 of 2 (none for b.jpg)".
+ */
+function describedSummary() {
+  const missing = media.filter((item, index) => !answers.descriptions[index]).map((item) => item.name);
+  if (!missing.length) return media.length === 1 ? "Described" : `Described: all ${media.length}`;
+  if (missing.length === media.length) return media.length === 1 ? "No description" : "No descriptions";
+  return `Described: ${media.length - missing.length} of ${media.length} (none for ${missing.join(", ")})`;
+}
+
+/**
  * The menu behind "Edit or save" on the last check: change one answer,
  * save the draft and close, or discard it. Back returns to the check.
  */
@@ -2338,11 +2427,12 @@ while (SETTINGS.confirmBeforePosting) {
     answers.title ? `Title: ${answers.title}` : "No title",
     answers.tags ? `Tags: ${tagList(answers.tags).join(", ")}` : "No tags",
     mediaWords ? `With ${mediaWords}` : "",
+    settings.askDescriptions && media.length ? describedSummary() : "",
     photos.length && answers.fullSize ? "Photos kept full size" : "",
     answers.hidden ? "Hidden from the site (draft)" : "",
     ...notes,
   ];
-  const summary = [...details.filter(Boolean), "", shorten(answers.text, 280), "", "Press Back to go back."].join("\n");
+  const summary = [...details.filter(Boolean), "", shorten(answers.text, 280), "", "Press Back to change the last answer."].join("\n");
   const pick = choose(summary, "Post this?", ["Post", "Edit or save"]);
   if (pick === 0) break;
   if (pick === -1) answerAll(steps.length - 1);
@@ -2421,11 +2511,7 @@ function stopUnsaved(outcome, path, content, branch) {
     // finds it already there and stops, so it's never posted twice.
     kept = saveMemory(memory);
   }
-  try {
-    copyToClipboard(text);
-  } catch (error) {
-    // The clipboard is only a second copy.
-  }
+  copyText(text);
   const check = outcome.unsure ? " Check GitHub before posting it again, so it isn't posted twice." : "";
   const where = media.length
     ? `${kept ? "Your writing is kept as a draft, but photos and videos can't be: share them to Post again and continue the draft." : "Photos and videos can't be kept for later: share them to Post again."}${check}`

@@ -60,7 +60,11 @@ can't rename them, so here **Cancel means Back**:
   filled in. On a question with buttons (like **Photo size**), the phone's
   Back does the same.
 - **Cancel on the post's text** asks what to do: **Keep writing**, **Save
-  draft and close**, or **Discard draft**.
+  draft and close**, or **Discard draft**. "Draft saved" shows what was
+  kept, as of your last OK.
+- **Deleting asks first.** Discard draft (and Discard it, for an unsent
+  post) asks **Delete?** before deleting, and puts the text on the
+  clipboard, in case the tap was a slip.
 - **Back on "Post this?"** goes back to the last question. **Edit or save**
   there opens a menu: **Edit text**, **Edit title**, **Edit tags**, **Edit
   description(s)**, **Publish or hide**, **Change photo size**, **Save draft
@@ -82,10 +86,12 @@ Two things a draft can't keep:
   back to the text.
 - **Photos, GIFs and videos.** An app variable holds at most 30,000
   characters. The draft notes which files it had: share them to the button
-  again and continue the draft. Their descriptions are kept.
+  again and continue the draft. Their descriptions are kept and matched to
+  the files by name, so the order you pick them in doesn't matter.
 
-A draft over 30,000 characters can't be kept either. The shortcut says so
-once and copies the text to the clipboard.
+A draft over 30,000 characters can't be kept either, nor any draft without
+the `postingMemory` variable. The shortcut says which, once, and copies the
+text to the clipboard.
 
 **For long posts, write in a notes app first.** A notes app saves as you
 type, so nothing is lost, and you can share the finished text to the
@@ -322,7 +328,7 @@ unless it says "Posted" (or "Saved", for posts hidden from the site).
 | GitHub seems to be having trouble | Try later; [githubstatus.com](https://www.githubstatus.com) shows what's going on. |
 | It's kept: tap the button again later | The post wasn't saved but is kept. Tap the button when you're back online and choose **Send it now**. |
 | It couldn't be kept | Add the `postingMemory` variable. The text is on your clipboard. |
-| Draft not kept | The draft is over 30,000 characters, or there's no `postingMemory` variable. The text is on your clipboard: paste it into a notes app. |
+| Draft not kept | The draft is over 30,000 characters, or there's no `postingMemory` variable (the message says which). The text is on your clipboard: paste it into a notes app. |
 | No blogs to post to | The site's blog list couldn't be read and nothing is remembered: check the site, or set `blogs`. |
 | … doesn't exist, and whenNoTemplate is "stop" | Add the template, or set `whenNoTemplate: "default"`. |
 | … couldn't be read, and no copy is remembered | GitHub is unreachable and this blog's template hasn't been read before. Try again later. |
