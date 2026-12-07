@@ -16,3 +16,5 @@ Came across this video of a cybersecurity professional giving some AI-era securi
 - **Always changed your password after a security incident / data breach** (you *should* be notified via email or physical mail if you are impacted but be  advised - some companies like to sweep these incidents under the rug)
 - **Don't put all your eggs in one basket** (i.e. have a high "fault tolerance") - if you connect all your accounts to one service and that service gets hacked, all your connected accounts may be compromised. This is called a single point of failure. You can avoid this by using different services for difference things (e.g. different credit cards/bank accounts for work v.s. personal things) and only connecting accounts when you feel the benefits are worth the risks.
 - **Freeze your credit with ALL THREE credit bureaus (Equifax, TransUnion, & Experian)** - You can do this for free and prevents critical personal/financial information from being accessed by third parties (without your consent). You can unfreeze it any time to allow credit checks by landlords, banks, etc.
+
+https://youtu.be/GY6RRR4D7WQ?is=I7uc-XXZl_Z_rWIp
