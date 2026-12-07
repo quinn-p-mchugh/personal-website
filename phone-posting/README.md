@@ -15,40 +15,88 @@ site is in `SETTINGS` at the top of the script.
 ## What it does
 
 1. If a post couldn't be saved last time, offers to send it first.
-2. Asks which blog. The list comes from the site's `/blogs.json` (made by
+2. If you have a draft (see "Drafts and going back"), offers to continue it.
+3. Asks which blog. The list comes from the site's `/blogs.json` (made by
    [`src/plugins/blogList.js`](../src/plugins/blogList.js) at each build), so
-   a new blog shows up after the next deploy. With one blog, or a preset
-   blog, it doesn't ask.
-3. Asks for the post's text. Text shared to it from another app is filled
+   a new blog shows up after the next deploy. With one blog, a preset blog,
+   or a draft for a blog, it doesn't ask.
+4. Asks for the post's text. Text shared to it from another app is filled
    in, to check or edit. With shared photos, GIFs or videos, the text can be
    left blank. Files it can't post (like HEIC photos, or files over 25 MB)
    are refused before anything is asked.
-4. Asks for a title and tags, and (if turned on) whether it's a draft. All
-   optional: leave them blank. **Cancel** on any question stops without
-   posting.
-
-On every question, the keyboard's Return key starts a new line instead of
-moving on; tap the dialog's button to move on. In a title, lines are joined
-with spaces; in tags, a new line separates tags like a comma does.
-   For each photo, GIF and video, it asks for a short description (alt
-   text) for people who can't see it. Leave it blank to skip.
-   With JPEG, PNG or WebP photos, it asks once whether the site should
-   shrink them to 1600 pixels wide (the default button) or keep them at full
-   size and quality, which names them like `...-1.full.jpg` (see
-   `fullSizePhotos`).
-   Before anything is sent, it removes each file's location and other
-   metadata (see "Location and other metadata").
-5. Reads the blog's template (`_template.md` by default) from the repository
+5. Asks for a title and tags, and (if turned on) whether to publish it or
+   save it hidden from the site (`draft: true`). All optional: leave them
+   blank.
+6. For each photo, GIF and video, asks for a short description (alt text)
+   for people who can't see it. Leave it blank to skip. With JPEG, PNG or
+   WebP photos, it asks once whether the site should shrink them to 1600
+   pixels wide (the default button) or keep them at full size and quality,
+   which names them like `...-1.full.jpg` (see `fullSizePhotos`). Before
+   anything is sent, it removes each file's location and other metadata
+   (see "Location and other metadata").
+7. Reads the blog's template (`_template.md` by default) from the repository
    and fills in the title, tags, draft and date. Everything else in the
    template is kept. No template? It uses `defaultFrontMatter` instead.
-6. Shows the post and asks **Post this?** Nothing is saved before you tap
-   **Post**.
-7. Saves it, for example as
+8. Shows the post and asks **Post this?** Nothing is saved before you tap
+   **Post**. **Edit or save** lets you change any answer, or save the draft
+   for later.
+9. Saves it, for example as
    `blog-micro/2026-12-03-first-words-of-the-post.md`, with its media in
    the blog's `assets` folder (`blog-micro/assets/2026-12-03-first-words-of-the-post-1.jpg`),
    all in one commit, so the site rebuilds once. It shows the post's address
    on the site, and offers **Edit on GitHub**, which opens the file in
    GitHub's editor to fix or add to it.
+
+On every question, the keyboard's Return key starts a new line instead of
+moving on; tap **OK** to move on. In a title, lines are joined with spaces;
+in tags, a new line separates tags like a comma does.
+
+### Drafts and going back
+
+The app names the answer box's buttons **OK** and **Cancel**, and a script
+can't rename them, so here **Cancel means Back**:
+
+- **Cancel on a question** goes back to the one before, with your answers
+  filled in. On a question with buttons (like **Photo size**), the phone's
+  Back does the same.
+- **Cancel on the post's text** asks what to do: **Keep writing**, **Save
+  draft and close**, or **Discard draft**. "Draft saved" shows what was
+  kept, as of your last OK.
+- **Deleting asks first.** Discard draft (and Discard it, for an unsent
+  post) asks **Delete?** before deleting, and puts the text on the
+  clipboard, in case the tap was a slip.
+- **Back on "Post this?"** goes back to the last question. **Edit or save**
+  there opens a menu: **Edit text**, **Edit title**, **Edit tags**, **Edit
+  description(s)**, **Publish or hide**, **Change photo size**, **Save draft
+  and close** and **Discard draft**. After an edit, you're back at "Post
+  this?".
+
+Each time you tap **OK**, everything answered so far is saved as a draft in
+the `postingMemory` variable. If the shortcut is closed, the phone runs out
+of battery, or the post can't be sent, tap the button again and choose
+**Continue draft**: every answer is filled in again. Once the post is saved
+to GitHub, the draft is deleted. There's one draft at a time; text shared
+to the button while you have one is added to its end if you continue it.
+
+Two things a draft can't keep:
+
+- **What's in the box you're typing in, until you tap OK.** The app hands
+  the script nothing when you tap Cancel or close it. To save partway
+  through a long post, tap **OK**, then **Cancel** on the title to come
+  back to the text.
+- **Photos, GIFs and videos.** An app variable holds at most 30,000
+  characters. The draft notes which files it had: share them to the button
+  again and continue the draft. Their descriptions are kept and matched to
+  the files by name, so the order you pick them in doesn't matter.
+
+A draft over 30,000 characters can't be kept either, nor any draft without
+the `postingMemory` variable. The shortcut says which, once, and copies the
+text to the clipboard.
+
+**For long posts, write in a notes app first.** A notes app saves as you
+type, so nothing is lost, and you can share the finished text to the
+button. [Markor](https://f-droid.org/packages/net.gsantner.markor/) is
+free, open source, and writes Markdown, which the site uses.
 
 ### When the connection or a service is down
 
@@ -65,8 +113,9 @@ with spaces; in tags, a new line separates tags like a comma does.
   with the same name on the same day.
 
 Photos and videos can't be kept for later (an app variable holds at most
-30,000 characters): if a post with media can't be saved, its text is
-copied to the clipboard and you share the media again.
+30,000 characters): if a post with media can't be saved, its writing is
+kept as a draft (and its text copied to the clipboard), and you share the
+media again.
 
 Remembering needs the `postingMemory` variable (setup step 3). Each post
 makes three requests: the blog list, the template, and the save. A post
@@ -117,7 +166,7 @@ script.
 |---|---|
 | `githubToken` | Paste the token. Turn on **Treat value as secret**. |
 | `sharedText` | Leave it empty. In its advanced settings, turn on **Allow Receiving Value from Share Dialog** and choose the text (not the title). The script empties it after each use. |
-| `postingMemory` | Leave it empty. The script keeps the blog list, templates and any unsent post here. Optional, but without it nothing is remembered for when the connection is down. |
+| `postingMemory` | Leave it empty. The script keeps your draft, the blog list, templates and any unsent post here. Optional, but without it no draft is kept and nothing is remembered for when the connection is down. |
 
 ### 4. Make the shortcut
 
@@ -161,7 +210,7 @@ All in `SETTINGS` at the top of the script; each is explained there.
 | `fileName`, `slugWords` | `{year}-{month}-{day}-{slug}.md`, 6 | How files are named, inside the blog's folder. Use `.mdx` or `{year}-{month}-{day}-{slug}/index.md` if your site does. |
 | `templateFile`, `whenNoTemplate`, `defaultFrontMatter` | `_template.md`, `default`, none | Which template to read (in the blog's folder, or from the repository's top with a leading `/`), and what to do without one. |
 | `fields`, `dateFormat`, `timestampFields` | `title`, `tags`, `date`, `draft`; `local`; `created`, `modified` | Which front matter fields are filled in, and how the date is written. Set a field to `""` to leave it alone. |
-| `askTitle`, `askTags`, `askDraft`, `confirmBeforePosting` | on, on, off, on | Which questions are asked. |
+| `askTitle`, `askTags`, `askDraft`, `confirmBeforePosting` | on, on, off, on | Which questions are asked. `askDraft` asks whether to publish or save hidden from the site; `confirmBeforePosting` shows "Post this?", with **Edit or save**. |
 | `escapeMdx` | on | Keeps `{`, `}`, `<` and lines starting `import`/`export` from breaking the site's build (see "Formatting"). |
 | `mediaFolder` | `assets` | Where shared photos, GIFs and videos are saved, inside the blog's folder. |
 | `maxMediaMB` | `25` | The largest file allowed. The phone holds a file in memory a few times over while sending it, and every file stays in the repository's history for good. |
@@ -267,7 +316,7 @@ instead; see "Photos and location" in the
 ## When something goes wrong
 
 The shortcut shows a "Not posted" message saying why. Nothing is saved
-unless it says "Posted" (or "Saved", for drafts).
+unless it says "Posted" (or "Saved", for posts hidden from the site).
 
 | Message | What to do |
 |---|---|
@@ -279,6 +328,7 @@ unless it says "Posted" (or "Saved", for drafts).
 | GitHub seems to be having trouble | Try later; [githubstatus.com](https://www.githubstatus.com) shows what's going on. |
 | It's kept: tap the button again later | The post wasn't saved but is kept. Tap the button when you're back online and choose **Send it now**. |
 | It couldn't be kept | Add the `postingMemory` variable. The text is on your clipboard. |
+| Draft not kept | The draft is over 30,000 characters, or there's no `postingMemory` variable (the message says which). The text is on your clipboard: paste it into a notes app. |
 | No blogs to post to | The site's blog list couldn't be read and nothing is remembered: check the site, or set `blogs`. |
 | … doesn't exist, and whenNoTemplate is "stop" | Add the template, or set `whenNoTemplate: "default"`. |
 | … couldn't be read, and no copy is remembered | GitHub is unreachable and this blog's template hasn't been read before. Try again later. |

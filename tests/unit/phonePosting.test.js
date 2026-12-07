@@ -22,22 +22,30 @@ const BLOG_LIST = {
 };
 const TEMPLATE = "---\ntitle: \"\"\n#slug:\ntags: []\nauthors: qmchugh\nhide_table_of_contents: true\ndraft: true\n---\n";
 
+/** An answer that keeps the box's prefilled text, as tapping OK does. */
+const KEEP = Symbol("keep");
+
 /**
  * Runs the script once against fakes.
  *
  * Args:
- *     options: { answers: prompt answers in order; buttons: dialog button
- *         results in order ("button1"...; default button1); choose: the
- *         blog menu's answer; files: repository files by path; variables;
+ *     options: { answers: prompt answers in order (null or undefined
+ *         for Cancel, KEEP for OK on the prefilled text); buttons: dialog button
+ *         results in order ("button1", "button2", or "canceled" for the
+ *         phone's Back; default button1); selections: menu answers in
+ *         order (null for Back); choose: any other menu's answer; files: repository files by path; variables;
  *         settings: SETTINGS changes; failures: function(request) returning
  *         a fake failure or null; loseFirstAnswer: save the first file
  *         but answer with a network error; media: shared files, each
  *         { name, type, bytes (a Buffer), size? }; misread: readFile
  *         returns text that isn't the file's bytes; moveBranchOnce:
- *         someone else saves to the branch just before the post }.
+ *         someone else saves to the branch just before the post;
+ *         closeAtPrompt: the shortcut is closed when this many answer
+ *         boxes have been shown, as when the app is swiped away }.
  *
  * Returns:
- *     { ended, dialogs, saved, files, variables, requests, opened }.
+ *     { ended, dialogs, saved, files, variables, requests, opened, git,
+ *     clipboard }.
  */
 function run(options = {}) {
   const files = { "blog-micro/_template.md": TEMPLATE, "blog-ideas/_template.md": TEMPLATE, ...(options.files || {}) };
@@ -45,9 +53,15 @@ function run(options = {}) {
   const answers = [...(options.answers || ["Hello world", "", ""])];
   const buttons = [...(options.buttons || [])];
   const dialogs = [];
+  // Every dialog is noted here; a script that keeps asking is stopped.
+  dialogs.push = function push(...items) {
+    if (this.length > 200) throw new Error("asked over 200 times: a loop");
+    return Array.prototype.push.apply(this, items);
+  };
   const requests = [];
   const saved = [];
   const opened = [];
+  const clipboard = [];
   let lostAnswer = false;
   // A fake of GitHub's Git Data API: blobs, trees, commits and the branch.
   const git = { head: "commit-0", count: 0, blobs: {}, trees: {}, commits: {} };
@@ -64,13 +78,16 @@ function run(options = {}) {
       if (!(name in variables)) throw new Error("no such variable");
       variables[name] = value;
     },
-    showSelection: (items) => {
-      dialogs.push({ title: "menu", message: items.join(" | ") });
+    showSelection: (items, title) => {
+      dialogs.push({ title: "menu", message: items.join(" | "), menuTitle: title });
+      if (options.selections && options.selections.length) return options.selections.shift();
       return options.choose === undefined ? items[0] : options.choose;
     },
     prompt: (question, prefill, promptOptions) => {
+      if (options.closeAtPrompt !== undefined && dialogs.filter((dialog) => dialog.title === "prompt").length === options.closeAtPrompt) throw new Error("closed");
       dialogs.push({ title: "prompt", message: question, prefill, multiline: Boolean(promptOptions && promptOptions.multiline) });
-      return answers.length ? answers.shift() : "";
+      const answer = answers.length ? answers.shift() : "";
+      return answer === KEEP ? prefill : answer;
     },
     showDialog: (message, title) => {
       dialogs.push({ title, message });
@@ -80,7 +97,7 @@ function run(options = {}) {
       throw new Error("ended");
     },
     openUrl: (url) => opened.push(url),
-    copyToClipboard: () => {},
+    copyToClipboard: (text) => clipboard.push(text),
     wait: () => {},
     selectedFiles: options.media ? shared : undefined,
     getDirectory: () => ({
@@ -167,7 +184,7 @@ function run(options = {}) {
   } catch (error) {
     ended = error.message;
   }
-  return { ended, dialogs, saved, files, variables, requests, opened, git };
+  return { ended, dialogs, saved, files, variables, requests, opened, git, clipboard };
 }
 
 const titles = (result) => result.dialogs.map((dialog) => dialog.title);
@@ -199,9 +216,155 @@ test("Return adds a line instead of moving on; lines are joined where one is wan
   assert.match(file, /\nLine one\nLine two\n$/);
 });
 
-test("Cancel on any question, or on the last check, saves nothing", () => {
-  assert.equal(run({ answers: ["Hi", null] }).saved.length, 0);
-  assert.equal(run({ buttons: ["button2"] }).saved.length, 0);
+const draftOf = (result) => JSON.parse(result.variables.postingMemory || "{}").draft;
+const prompts = (result) => result.dialogs.filter((dialog) => dialog.title === "prompt");
+
+test("Cancel goes back one question, with the answers kept", () => {
+  const result = run({ answers: ["Hi", null, "Hi again", "My Title", null, "My Title 2", "Food"] });
+  assert.equal(result.ended, "finished");
+  assert.deepEqual(prompts(result).map((dialog) => dialog.prefill), ["", "", "Hi", "", "", "My Title", ""]);
+  assert.match(prompts(result)[1].message, /\(Cancel goes back\)$/);
+  assert.match(prompts(result)[0].message, /\(OK saves a draft\. Cancel drops typing since your last OK\.\)$/);
+  const file = result.files[result.saved[0]];
+  assert.match(file, /title: "My Title 2"/);
+  assert.match(file, /tags: \["Food"\]/);
+  assert.match(file, /\nHi again\n$/);
+});
+
+test("Back on the last check goes back to the last question", () => {
+  const result = run({ answers: ["Hi", "", "Food", "Climate"], buttons: ["canceled"] });
+  assert.deepEqual(titles(result).slice(1), ["prompt", "prompt", "prompt", "Post this?", "prompt", "Post this?", "Posted"]);
+  assert.equal(prompts(result)[3].prefill, "Food");
+  assert.match(result.files[result.saved[0]], /tags: \["Climate"\]/);
+});
+
+test("Cancel on the text: keep writing, save the draft and close, or discard it", () => {
+  const saved = run({ answers: ["Draft words", null, null], selections: ["Micro Blog", "Save draft and close"] });
+  assert.equal(saved.saved.length, 0);
+  assert.equal(titles(saved).at(-1), "Draft saved");
+  assert.match(lastMessage(saved), /Saved, as of your last OK:<br><br>Draft words/, "shows what was kept");
+  assert.deepEqual(saved.dialogs.at(-2).message, "Keep writing | Save draft and close | Discard draft");
+  assert.equal(draftOf(saved).text, "Draft words");
+  assert.equal(draftOf(saved).folder, "blog-micro");
+
+  const discarded = run({ answers: ["Draft words", null, null], selections: ["Micro Blog", "Discard draft"] });
+  assert.equal(discarded.saved.length, 0);
+  assert.equal(discarded.dialogs.at(-1).title, "Delete?", "asked first");
+  assert.equal(draftOf(discarded), undefined);
+  assert.deepEqual(discarded.clipboard, ["Draft words"], "a last copy");
+
+  const slip = run({ answers: ["Draft words", null, null, "Draft words", "", ""], selections: ["Micro Blog", "Discard draft"], buttons: ["button2"] });
+  assert.equal(slip.saved.length, 1, "Keep it: back to writing");
+
+  const keepWriting = run({ answers: [null, "Hi", "", ""], selections: ["Micro Blog", null] });
+  assert.equal(keepWriting.saved.length, 1, "Back on the menu means keep writing");
+
+  const nothing = run({ answers: [null], selections: ["Micro Blog", "Save draft and close"] });
+  assert.equal(draftOf(nothing), undefined, "nothing written: no draft");
+  assert.equal(titles(nothing).at(-1), "menu");
+
+  const blank = run({ answers: ["", "Hi", "", ""], selections: ["Micro Blog", "Keep writing"] });
+  assert.equal(blank.dialogs[2].menuTitle, "The post has no text");
+  assert.equal(blank.saved.length, 1);
+});
+
+test("the draft is kept after each answer, so closing the app keeps it", () => {
+  const closed = run({ answers: ["My long post", "A title"], closeAtPrompt: 1 });
+  assert.equal(closed.ended, "closed");
+  assert.deepEqual(draftOf(closed), { blog: "Micro Blog", folder: "blog-micro", when: draftOf(closed).when, media: "", mediaNames: [], text: "My long post", title: "", tags: "", hidden: false, descriptions: [], fullSize: null });
+  const later = run({ answers: ["My long post", "A title"], closeAtPrompt: 2 });
+  assert.equal(draftOf(later).title, "A title");
+});
+
+test("a saved draft: continue it (prefilled), discard it, or leave it", () => {
+  const memory = JSON.stringify({ draft: { blog: "Idea Feed", folder: "blog-ideas", when: "2026-12-01 09:30", text: "Old words", title: "Old title", tags: "Food, Art", hidden: false, descriptions: [], fullSize: null } });
+  const continued = run({ variables: { postingMemory: memory }, answers: [KEEP, KEEP, KEEP] });
+  assert.equal(continued.dialogs[0].title, "Continue your draft?");
+  assert.match(continued.dialogs[0].message, /Your draft for Idea Feed from 2026-12-01 09:30:<br><br>Old words/);
+  assert.ok(!titles(continued).includes("menu"), "the draft's blog: no blog menu");
+  assert.deepEqual(prompts(continued).map((dialog) => dialog.prefill), ["Old words", "Old title", "Food, Art"]);
+  assert.match(continued.saved[0], /^blog-ideas\//);
+  assert.match(continued.files[continued.saved[0]], /title: "Old title"/);
+  assert.equal(draftOf(continued), undefined, "posted: the draft is gone");
+
+  const withShared = run({ variables: { postingMemory: memory, sharedText: "New bit" }, answers: [KEEP, KEEP, KEEP] });
+  assert.match(withShared.dialogs[0].message, /adds the text you shared to its end/);
+  assert.equal(prompts(withShared)[0].prefill, "Old words\n\nNew bit");
+
+  const discarded = run({ variables: { postingMemory: memory }, buttons: ["button2", "button1"] });
+  assert.equal(titles(discarded)[1], "Delete?");
+  assert.equal(titles(discarded)[2], "menu", "then a new post: the blog menu");
+  assert.equal(prompts(discarded)[0].prefill, "");
+  assert.equal(draftOf(discarded), undefined);
+
+  const slip = run({ variables: { postingMemory: memory }, buttons: ["button2", "button2", "canceled"] });
+  assert.deepEqual(titles(slip), ["Continue your draft?", "Delete?", "Continue your draft?"], "Keep it: asked again");
+  assert.equal(draftOf(slip).text, "Old words");
+
+  const left = run({ variables: { postingMemory: memory }, buttons: ["canceled"] });
+  assert.equal(left.dialogs.length, 1);
+  assert.equal(draftOf(left).text, "Old words", "Back leaves it for later");
+});
+
+test("Edit or save on the last check: change one answer, then back to the check", () => {
+  const result = run({ answers: ["Hi", "Old title", "", "New title"], buttons: ["button2"], selections: ["Micro Blog", "Edit title"] });
+  assert.equal(result.dialogs.find((dialog) => dialog.menuTitle === "Edit or save").message, "Edit text | Edit title | Edit tags | Save draft and close | Discard draft");
+  assert.equal(prompts(result)[3].prefill, "Old title");
+  assert.equal(titles(result).filter((title) => title === "Post this?").length, 2);
+  assert.match(result.files[result.saved[0]], /title: "New title"/);
+
+  const photo = { name: "a.jpg", type: "image/jpeg", bytes: JPEG };
+  const options = run({ media: [photo], answers: ["Hi", "", "", ""], buttons: ["button1", "button1", "button2"], selections: ["Micro Blog", null], settings: { askDraft: true } });
+  assert.equal(options.dialogs.find((dialog) => dialog.menuTitle === "Edit or save").message, "Edit text | Edit title | Edit tags | Edit description | Publish or hide | Change photo size | Save draft and close | Discard draft");
+  assert.equal(options.saved.length, 2, "Back on the menu returns to the check");
+
+  const closed = run({ answers: ["Hi", "", ""], buttons: ["button2"], selections: ["Micro Blog", "Save draft and close"] });
+  assert.equal(closed.saved.length, 0);
+  assert.equal(draftOf(closed).text, "Hi");
+});
+
+test("a draft with media: descriptions follow their files; the check says what's described", () => {
+  const photo = { name: "a.jpg", type: "image/jpeg", bytes: JPEG };
+  const gif = { name: "b.gif", type: "image/gif", bytes: GIF };
+  const first = run({ media: [photo, gif], answers: ["Hi", "", "", "A cat"], closeAtPrompt: 4 });
+  assert.deepEqual(draftOf(first).mediaNames, ["a.jpg", "b.gif"]);
+  const memory = first.variables.postingMemory;
+
+  const noMedia = run({ variables: { postingMemory: memory }, buttons: ["canceled"] });
+  assert.match(noMedia.dialogs[0].message, /It had 1 photo, 1 GIF, which a draft can't keep: share them to Post again/);
+
+  const reordered = run({ variables: { postingMemory: memory }, media: [gif, photo], answers: [KEEP, KEEP, KEEP, KEEP, KEEP], buttons: ["button1", "button1"] });
+  assert.deepEqual(prompts(reordered).slice(3).map((dialog) => dialog.prefill), ["", "A cat"], "matched by name");
+  assert.match(reordered.dialogs.find((dialog) => dialog.title === "Post this?").message, /Described: 1 of 2 \(none for b\.gif\)/);
+
+  // Continued without the files, their descriptions stay in the draft.
+  const textOnly = run({ variables: { postingMemory: memory }, answers: ["Hi", "", ""], closeAtPrompt: 1 });
+  assert.deepEqual(draftOf(textOnly).descriptions, ["A cat"]);
+  assert.deepEqual(draftOf(textOnly).mediaNames, ["a.jpg", "b.gif"]);
+});
+
+test("no postingMemory variable: says drafts can't be kept, and why", () => {
+  const app = run({ answers: ["Hi", "", ""], settings: { memoryVariable: "missingVariable" } });
+  assert.match(app.dialogs.find((dialog) => dialog.title === "Draft not kept").message, /there's no missingVariable variable/);
+  assert.equal(app.saved.length, 1);
+});
+
+test("a discarded unsent post is asked about first", () => {
+  const offline = (request) => (request.method === "PUT" ? { status: "networkError", networkError: "no connection" } : null);
+  const memory = run({ failures: offline }).variables.postingMemory;
+  const slip = run({ variables: { postingMemory: memory }, buttons: ["button2", "button2", "canceled"] });
+  assert.deepEqual(titles(slip), ["Unsent post", "Delete?", "Unsent post"]);
+  assert.ok(JSON.parse(slip.variables.postingMemory).unsent, "still kept");
+  const gone = run({ variables: { postingMemory: memory }, buttons: ["button2", "button1"], answers: [null], selections: ["Micro Blog"] });
+  assert.equal(JSON.parse(gone.variables.postingMemory).unsent, undefined);
+});
+
+test("a draft too long to keep: said once, and the text goes on the clipboard", () => {
+  const long = "word ".repeat(7000).trim();
+  const result = run({ answers: [long, "", ""] });
+  assert.equal(titles(result).filter((title) => title === "Draft not kept").length, 1);
+  assert.equal(result.saved.length, 1, "it can still be posted");
+  assert.equal(draftOf(result), undefined);
 });
 
 test("posts go straight into the blog's folder; missing templates", () => {
@@ -283,6 +446,7 @@ test("no connection while saving: the post is kept and sent next time", () => {
   const kept = JSON.parse(failed.variables.postingMemory).unsent;
   assert.ok(kept.content.includes("Hello world"));
   const retry = run({ variables: { postingMemory: failed.variables.postingMemory }, buttons: ["button1", "button2"] });
+  assert.equal(JSON.parse(failed.variables.postingMemory).draft, undefined, "the unsent post replaces the draft");
   assert.deepEqual(retry.saved, [kept.path]);
   assert.equal(JSON.parse(retry.variables.postingMemory).unsent, undefined);
 });
@@ -474,8 +638,9 @@ test("with media: a taken name asks first; a lost answer isn't saved twice; a fa
   assert.match(lastMessage(blocked), /wouldn't add the post to main \(protected branch\)\. If the branch is protected, set openPullRequest/);
   const offline = run({ media, failures: (request) => (request.method === "PATCH" ? { status: "networkError", networkError: "no connection" } : null) });
   assert.equal(offline.saved.length, 0);
-  assert.match(lastMessage(offline), /Photos and videos can't be kept for later: share them to Post again/);
+  assert.match(lastMessage(offline), /Your writing is kept as a draft, but photos and videos can't be: share them to Post again/);
   assert.equal(JSON.parse(offline.variables.postingMemory).unsent, undefined, "a post linking to missing files is never kept");
+  assert.equal(JSON.parse(offline.variables.postingMemory).draft.media, "1 photo", "its writing is kept as a draft instead");
 });
 
 test("a dry run with media shows each file's start, to check it on the phone", () => {
@@ -536,6 +701,7 @@ test("fullSizePhotos: asks once per post with photos; full-size photos are named
   const gifOnly = run({ media: [{ name: "a.gif", type: "image/gif", bytes: GIF }], answers: ["Hi", "", "", ""] });
   assert.equal(gifOnly.dialogs.filter((dialog) => dialog.title === "Photo size").length, 0, "GIFs are never shrunk: no question");
 
-  const cancelled = run({ media: [photo], answers: ["Hi", "", "", ""], buttons: ["cancel"] });
-  assert.equal(cancelled.saved.length, 0);
+  const back = run({ media: [photo], answers: ["Hi", "", "", "", "Recheck"], buttons: ["canceled", "button2"] });
+  assert.deepEqual(titles(back).slice(-6), ["prompt", "Photo size", "prompt", "Photo size", "Post this?", "Posted"], "Back goes to the description, then on");
+  assert.match(back.files[back.saved.find((file) => file.endsWith(".md"))], /!\[Recheck\]\(\.\/assets\/.*-1\.full\.jpg\)/);
 });
