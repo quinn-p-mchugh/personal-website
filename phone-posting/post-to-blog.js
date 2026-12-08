@@ -458,7 +458,11 @@ function saveMemory(memory) {
   for (const attempt of tries) {
     if (writeVariable(SETTINGS.memoryVariable, JSON.stringify(attempt))) return true;
   }
-  if (draft) writeVariable(SETTINGS.memoryVariable, JSON.stringify({ unsent }));
+  if (draft) {
+    // The draft can't be kept: keep the rest, for when the connection is down.
+    const { blogList, templates } = memory;
+    [{ blogList, templates, unsent }, { blogList, unsent }, { unsent }].some((attempt) => writeVariable(SETTINGS.memoryVariable, JSON.stringify(attempt)));
+  }
   return !unsent && !draft;
 }
 
@@ -2066,7 +2070,7 @@ if (memory.unsent && memory.unsent.path && memory.unsent.content) {
   let choice;
   do {
     choice = choose(`A post to ${unsent.blog} from ${unsent.when} wasn't saved:\n\n${unsent.preview}\n\nPress Back to leave it for later.`, "Unsent post", ["Send it now", "Discard it"]);
-  } while (choice === 1 && !confirmDelete("this unsent post", unsent.preview));
+  } while (choice === 1 && !confirmDelete("this unsent post", unsent.content));
   if (choice === 0) {
     const outcome = saveFile(unsent.path, unsent.content, unsent.message, unsent.branch, token);
     if (outcome !== "saved" && outcome !== "taken") stop(`${outcome.problem}\n\nIt's still kept; try again later.`, "Still not sent");
@@ -2105,12 +2109,13 @@ try {
 } catch (error) {
   stop(error.message);
 }
-const time = timeParts(new Date());
+let time = timeParts(new Date());
 
 // The answers so far. They're kept in memory as a draft after each one,
 // so closing the shortcut loses at most what's in the box being typed in.
 let answers = { text: sharedText, title: "", tags: "", hidden: false, descriptions: [], fullSize: null };
 let blog;
+let continuedDraft = false;
 
 // A draft from last time: continue it, or let it go.
 const kept = memory.draft;
@@ -2127,7 +2132,11 @@ if (kept && typeof kept === "object" && typeof kept.text === "string") {
   do {
     pick = choose(lines.join("\n"), "Continue your draft?", ["Continue draft", "Discard draft"]);
   } while (pick === 1 && !confirmDelete("this draft", kept.text));
-  if (pick === -1) abort();
+  if (pick === -1) {
+    // Leave the shared text for next time, as if it hadn't been read.
+    if (sharedText) writeVariable(SETTINGS.sharedTextVariable, sharedText);
+    abort();
+  }
   if (pick === 0) {
     answers = {
       text: [kept.text, sharedText].filter(Boolean).join("\n\n"),
@@ -2144,6 +2153,7 @@ if (kept && typeof kept === "object" && typeof kept.text === "string") {
       fullSize: null,
     };
     blog = keptBlog;
+    continuedDraft = true;
   } else {
     delete memory.draft;
     saveMemory(memory);
@@ -2192,6 +2202,8 @@ function hasWriting() {
 }
 
 let warnedDraftNotKept = false;
+/** Whether the draft is kept in memory now, as of the last keepDraft. */
+let draftKept = false;
 /**
  * Keeps the answers so far as a draft, in the memory variable. When it
  * can't be kept (over 30,000 characters with the rest, or no memory
@@ -2206,18 +2218,20 @@ function keepDraft() {
       delete memory.draft;
       saveMemory(memory);
     }
+    draftKept = false;
     return true;
   }
   const draft = { blog: blog.label, folder: blog.folder, when: `${time.dayOnly} ${time.hour}:${time.minute}`, media: mediaWords, mediaNames: media.map((item) => item.name), ...answers };
   // Kept descriptions of files not shared this time stay with their names.
   const old = memory.draft;
-  if (old && Array.isArray(old.mediaNames) && !media.length && Array.isArray(old.descriptions)) {
+  if (continuedDraft && old && Array.isArray(old.mediaNames) && !media.length && Array.isArray(old.descriptions)) {
     draft.media = old.media;
     draft.mediaNames = old.mediaNames;
     draft.descriptions = old.descriptions;
   }
   memory.draft = draft;
-  if (saveMemory(memory)) return true;
+  draftKept = saveMemory(memory);
+  if (draftKept) return true;
   copyText(answers.text);
   if (!warnedDraftNotKept) {
     warnedDraftNotKept = true;
@@ -2271,7 +2285,8 @@ const BACK_NOTE = "\n(Cancel goes back)";
 const steps = [{ name: "text" }];
 if (settings.askTitle) steps.push({ name: "title" });
 if (settings.askTags) steps.push({ name: "tags" });
-if (settings.askDraft) steps.push({ name: "hidden" });
+// A continued draft saved hidden can always be published.
+if (settings.askDraft || answers.hidden) steps.push({ name: "hidden" });
 if (settings.askDescriptions) media.forEach((item, index) => steps.push({ name: "description", index }));
 if (photos.length && answers.fullSize === null) steps.push({ name: "size" });
 
@@ -2439,7 +2454,9 @@ while (SETTINGS.confirmBeforePosting) {
   else editMenu();
 }
 
-// 5. Build the file from the template.
+// 5. Build the file from the template, dated now (not when the
+// questions began).
+time = timeParts(new Date());
 const { text, title } = answers;
 const tags = tagList(answers.tags);
 const draft = answers.hidden;
@@ -2495,7 +2512,8 @@ if (SETTINGS.dryRun) {
 function stopUnsaved(outcome, path, content, branch) {
   let kept = false;
   if (media.length) {
-    kept = keepDraft();
+    keepDraft();
+    kept = draftKept;
   } else {
     delete memory.draft; // the unsent post replaces it
     memory.unsent = {
@@ -2553,7 +2571,7 @@ for (let attempt = 1; attempt <= MAX_NAME_ATTEMPTS; attempt += 1) {
   if (outcome !== "taken") break;
   // Often a second tap of the same post; posting it twice would also
   // cross-post it twice.
-  if (attempt === 1 && choose(`A ${blog.label} post named "${baseSlug}" already exists today. Is this a different post?`, "Already posted?", ["Post anyway", "Don't post"]) !== 0) stop("Not posted. Your draft is kept, in case you want it.", "Not posted");
+  if (attempt === 1 && choose(`A ${blog.label} post named "${baseSlug}" already exists today. Is this a different post?`, "Already posted?", ["Post anyway", "Don't post"]) !== 0) stop(draftKept ? "Not posted. Your draft is kept, in case you want it." : "Not posted.", "Not posted");
 }
 if (outcome === "taken") stop(`The names "${baseSlug}" to "${baseSlug}-${MAX_NAME_ATTEMPTS}" are all taken today. Add a title, which names the file.`);
 if (outcome !== "saved") stopUnsaved(outcome, post.path, post.file, saveBranch);
