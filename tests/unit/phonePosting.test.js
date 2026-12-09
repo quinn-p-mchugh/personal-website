@@ -367,6 +367,81 @@ test("a draft too long to keep: said once, and the text goes on the clipboard", 
   assert.equal(draftOf(result), undefined);
 });
 
+test("a discarded unsent post puts all of its text on the clipboard, not the preview", () => {
+  const offline = (request) => (request.method === "PUT" ? { status: "networkError", networkError: "no connection" } : null);
+  const long = "word ".repeat(300).trim();
+  const memory = run({ answers: [long, "", ""], failures: offline }).variables.postingMemory;
+  const gone = run({ variables: { postingMemory: memory }, buttons: ["button2", "button1"], answers: [null], selections: ["Micro Blog", "Discard draft"] });
+  assert.ok(gone.clipboard[0].includes(long), "the whole text, not 200 characters");
+});
+
+test("Back on a saved draft leaves shared text for next time", () => {
+  const memory = JSON.stringify({ draft: { blog: "Idea Feed", folder: "blog-ideas", when: "2026-12-01 09:30", text: "Old words", title: "", tags: "", hidden: false, descriptions: [], fullSize: null } });
+  const left = run({ variables: { postingMemory: memory, sharedText: "New bit" }, buttons: ["canceled"] });
+  assert.equal(left.variables.sharedText, "New bit");
+  assert.equal(draftOf(left).text, "Old words");
+});
+
+test("says a draft is kept only when it is", () => {
+  const filePath = `blog-micro/${today.day}-hello-world.md`;
+  // Buttons: the "Draft not kept" notice, Post this?, then Don't post.
+  const noVariable = run({ files: { [filePath]: "x" }, settings: { memoryVariable: "missingVariable" }, buttons: ["button1", "button1", "button2"] });
+  assert.equal(noVariable.dialogs.at(-1).title, "Not posted");
+  assert.equal(lastMessage(noVariable), "Not posted.");
+  const withVariable = run({ files: { [filePath]: "x" }, buttons: ["button1", "button2"] });
+  assert.match(lastMessage(withVariable), /Your draft is kept/);
+
+  // A photo with no writing that can't be saved: no draft to speak of.
+  const photo = { name: "a.jpg", type: "image/jpeg", bytes: JPEG };
+  const offline = run({ media: [photo], answers: ["", "", "", ""], failures: (request) => (request.method === "PATCH" ? { status: "networkError", networkError: "no connection" } : null) });
+  assert.equal(offline.saved.length, 0);
+  assert.doesNotMatch(lastMessage(offline), /kept as a draft/);
+  assert.match(lastMessage(offline), /Photos and videos can't be kept for later/);
+});
+
+test("a continued draft saved hidden can be published, even with askDraft off", () => {
+  const memory = JSON.stringify({ draft: { blog: "Idea Feed", folder: "blog-ideas", when: "2026-12-01 09:30", text: "Old words", title: "", tags: "", hidden: true, descriptions: [], fullSize: null } });
+  // Buttons: Continue draft, Publish, Post.
+  const result = run({ variables: { postingMemory: memory }, answers: [KEEP, KEEP, KEEP], buttons: ["button1", "button1", "button1"] });
+  assert.ok(titles(result).includes("Publish?"));
+  assert.match(result.files[result.saved[0]], /\ndraft: false\n/);
+});
+
+test("a draft too long to keep: the blog list is still remembered", () => {
+  const long = "word ".repeat(7000).trim();
+  const closed = run({ answers: [long], closeAtPrompt: 1 });
+  const memory = JSON.parse(closed.variables.postingMemory);
+  assert.equal(memory.draft, undefined);
+  assert.ok(memory.blogList, "kept for when the site is down");
+});
+
+test("a draft that wasn't continued lends its files to no other post", () => {
+  const memory = JSON.stringify({ draft: { text: 5, media: "3 photos", mediaNames: ["a.jpg", "b.jpg", "c.jpg"], descriptions: ["A", "B", "C"] } });
+  const result = run({ variables: { postingMemory: memory }, answers: ["New post"], closeAtPrompt: 1 });
+  assert.ok(!titles(result).includes("Continue your draft?"), "not offered");
+  assert.equal(draftOf(result).text, "New post");
+  assert.deepEqual(draftOf(result).mediaNames, []);
+  assert.deepEqual(draftOf(result).descriptions, []);
+});
+
+test("a post is dated when it's saved, not when the shortcut opened", () => {
+  const RealDate = Date;
+  const times = [new RealDate(2026, 11, 1, 23, 50), new RealDate(2026, 11, 2, 0, 10)];
+  globalThis.Date = class extends RealDate {
+    constructor(...args) {
+      if (args.length) super(...args);
+      else super(times.length > 1 ? times.shift() : times[0]);
+    }
+  };
+  let result;
+  try {
+    result = run({ files: { "blog-micro/2026-12-01-hello-world.md": "x"} });
+  } finally {
+    globalThis.Date = RealDate;
+  }
+  assert.deepEqual(result.saved, ["blog-micro/2026-12-02-hello-world.md"], "the new day, and yesterday's post isn't a clash");
+});
+
 test("posts go straight into the blog's folder; missing templates", () => {
   const ideas = run({ choose: "Idea Feed" });
   assert.deepEqual(ideas.saved, [`blog-ideas/${today.day}-hello-world.md`]);
