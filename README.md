@@ -30,6 +30,8 @@ Needs [Node.js](https://nodejs.org/) 22 or newer (the site itself builds on
   `plugins/docusaurus-plugin-crosspost/` (see its README) and the
   "Cross-post to Mastodon and Bluesky" workflow.
 - **Posting from an Android phone:** `phone-posting/` (see its README).
+- **Posting from a computer** (Windows, macOS, Linux), with the phone's
+  script in a small window: `desktop-posting/` (see its README).
 - **Checks on every pull request:** `.github/workflows/` (site, links,
   writing, cross-posting code, the site's own code, location in photos and
   videos).
