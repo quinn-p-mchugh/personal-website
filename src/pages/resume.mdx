@@ -4,15 +4,20 @@ description: Resume of Quinn McHugh
 hide_table_of_contents: false
 ---
 
+export const resumeFileId = "1Z98bgfPLnwmL9NqGaXSk1MaNN11Wlp9Q";
+export const driveOrigin = "https://drive.google.com";
+export const downloadUrl = `${driveOrigin}/uc?export=download&id=${resumeFileId}`;
+export const previewUrl = `${driveOrigin}/file/d/${resumeFileId}/preview`;
+
 # Resume
 
 Thank you for viewing my resume. If you have any questions about my skills, experience, or interests, please don't hesitate to [contact me](./contact).
 
-📥 **[Download a PDF of my resume](https://drive.google.com/file/d/1Z98bgfPLnwmL9NqGaXSk1MaNN11Wlp9Q&export=download)**
+📥 **[Download a PDF of my resume]({downloadUrl})**
 
 <iframe
   title="Quinn McHugh's resume (PDF preview)"
-  src="https://drive.google.com/file/d/1Z98bgfPLnwmL9NqGaXSk1MaNN11Wlp9Q/preview"
-  style={{width: "100%", maxWidth: "830px", aspectRatio: "8.5 / 11", border: 0}}
+  src={previewUrl}
+  style={{ width: "100%", maxWidth: "830px", aspectRatio: "8.5 / 11", border: 0 }}
   allow="autoplay"
-></iframe>
+/>
